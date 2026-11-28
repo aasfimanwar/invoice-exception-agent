@@ -33,3 +33,15 @@ Template:
 - Cause: Windows Smart App Control blocks executables it cannot verify. pre-commit compiled gitleaks from source, and pip's `pre-commit.exe` launcher is unsigned. Signed programs such as ruff, mypy, Python and Docker still ran.
 - Fix: the secret scan runs in Docker (`gitleaks-docker`), and pre-commit is run as `uv run python -m pre_commit`, which needs no launcher. `git commit` hooks were never affected. Smart App Control stays on.
 - Commit / run id: 455561a and the commit that follows it.
+
+## 2026-11-23 A second issue could hide behind an approvable one
+- Symptom: a test comparing the new write gate with the generator labels failed for an invoice with a supplier-name alias and a price 5% over tolerance. The label said approve; the gate said deny.
+- Cause: the engine resolved a multi-issue case using only the highest-precedence issue, ignoring the price rule.
+- Fix: an approval now needs every declared issue to approve (ADR-018). Added 12 masked multi-issue cases and capped the benign noise inside the tolerance.
+- Commit / run id: next commit after 7813b17.
+
+## 2026-11-23 A gate test failed because the test was wrong
+- Symptom: `approve_invoice` returned `denied` where my test expected `pending_approval` for an over-limit invoice.
+- Cause: the test raised the invoice price to 30.00 against a PO at 10.00, so the gate rightly denied a price 200% over tolerance.
+- Fix: the scenario now changes the PO price too, so only the amount exceeds the limit.
+- Commit / run id: next commit after 7813b17.

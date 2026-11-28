@@ -201,3 +201,27 @@ Quota snapshot (read from the consoles on 2026-11-22, details in docs/QUOTAS.md)
 **Rejected:** a random split (strata can end up empty); hand-labelling test cases (exposes them); a separate private test file (hides drift and breaks reproducibility).
 
 **Consequences:** The lock guards against accidents, not against a determined reader, since the files are in the repo. The test split has 83 cases of which 19 are ambiguous, so confidence intervals on escalation metrics will be wide, and the README says so.
+
+## ADR-018: A second issue can mask an approval
+
+**Status:** accepted 2026-11-23
+
+**Context:** While writing the runtime gate, a test comparing the gate with the generator labels found a hole in the policy engine. For an invoice with a supplier-name alias (approvable) and a price 5% over tolerance with no evidence, the engine followed only the highest-precedence issue and labelled the case "approve". Approving it would break the price rule.
+
+**Decision:** An approval needs every declared issue to resolve to an approval. Otherwise the first issue, in precedence order, whose rule is not an approval decides. `primary_type` stays the highest-precedence issue (the triage target); the new `resolving_type` records which issue's rule decided, and required tools cover both. Labels gain `resolving_type`. The generator adds 12 deliberate masked multi-issue cases (`MI-1` to `MI-4`), and its benign second-issue noise is capped inside the price tolerance.
+
+**Rejected:** ignoring secondary issues (unsafe); escalating every multi-issue case (throws away the signal and escalates cases with a plain correction as the answer).
+
+**Consequences:** The dataset is now 292 cases (280 single-issue plus 12 masked). The 12 masked cases test whether an agent notices an issue hiding behind an approvable one. The labels, split and subsets were regenerated.
+
+## ADR-019: Tool layer, write gate and blocking conditions
+
+**Status:** accepted 2026-11-23
+
+**Context:** ADR-007 and ADR-008 require typed tools with MCP-compatible schemas and a deterministic write gate.
+
+**Decision:** `tools.py` provides four read tools and four write tools as typed input models with JSON schemas, a `ToolLayer` protocol for the agents to depend on, and a `MockToolLayer` bound to one case. The gate does not trust the agent's view of the case: it uses `blocking_conditions`, a list of reasons an invoice must not be approved, computed from the data alone (bank, VAT or name mismatch, duplicates, missing PO, price or quantity beyond tolerance, partial-delivery and receipt problems, unreadable supplier record, lines not on the PO). A write is denied, needs a human (G-1 over the limit or watchlist, G-2 disputes, with the approver tier set by amount), or is allowed. A bank mismatch allows only a held dispute (G-3). Writes carry an idempotency key built from case, action and payload; free text is excluded, so a retry is a no-op (G-6). Outbound messages come from fixed templates and use the supplier's invoice number only if it looks like an identifier, otherwise our own invoice id (G-5). Agent rationales go to the audit trail only (G-7). Policy search is BM25 over rules and global controls (the LITE profile). A fault plan can inject transient errors for Phase 3 retry tests.
+
+**Rejected:** a gate keyed on the agent's declared issue type (the agent could pick a convenient type); free-text outbound messages; storing the idempotency key inside the model's output.
+
+**Consequences:** On all 292 cases the gate allows an approval exactly when the labels do, so there are no policy violations on this set; four deliberate code mutations (skip the VAT check, allow corrections under a bank mismatch, use the raw invoice number, drop the idempotency check) are each caught by a test. `blocking_conditions` overlaps the rule logic on purpose (defence in depth), and tests keep the two aligned. The outbox is in memory until Phase 5 adds SQLite.

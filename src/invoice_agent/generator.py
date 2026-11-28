@@ -159,7 +159,9 @@ def make_supplier_pool(seed: int, size: int = POOL_SIZE) -> list[Supplier]:
 @dataclass
 class Draft:
     idx: int
-    rule_id: str
+    rule_id: str  # the rule the engine should resolve to (the intended label)
+    base_rule: str  # the recipe that built the invoice
+    primary_type: ExceptionType
     supplier: Supplier
     po: PurchaseOrder | None
     invoice: Invoice
@@ -178,6 +180,7 @@ class Bundle:
     """Everything one case contributes to the shared world."""
 
     rule_id: str
+    primary_type: ExceptionType
     case: ExceptionCase
     issues: tuple[ExceptionType, ...]
     tags: tuple[str, ...]
@@ -228,6 +231,7 @@ def _make_base(
     rule_id: str,
     ctx: GenContext,
     *,
+    base_rule: str | None = None,
     qty_range: tuple[int, int] | None = None,
     price_range: tuple[int, int] | None = None,
 ) -> Draft:
@@ -273,10 +277,12 @@ def _make_base(
         supplier_bank=supplier.bank_account, supplier_address=supplier.address,
         lines=tuple(inv_lines),
     )  # fmt: skip
+    base = base_rule if base_rule is not None else rule_id
+    primary = TYPE_BY_PREFIX[base[:2]]
     draft = Draft(
-        idx=idx, rule_id=rule_id, supplier=supplier, po=po, invoice=invoice,
-        case_date=invoice_date + timedelta(days=terms - days_to_due),
-        issues=[TYPE_BY_PREFIX[rule_id[:2]]],
+        idx=idx, rule_id=rule_id, base_rule=base, primary_type=primary, supplier=supplier,
+        po=po, invoice=invoice, case_date=invoice_date + timedelta(days=terms - days_to_due),
+        issues=[primary],
     )  # fmt: skip
     if supplier.on_watchlist:
         draft.tags.add("watchlist_supplier")
@@ -382,17 +388,19 @@ def r_pm2(d: Draft, rng: random.Random, ctx: GenContext) -> None:
         d.tags.add("boundary_case")
 
 
-def _list_price(po: PurchaseOrder, price: Decimal, days_before: int) -> PriceListEntry:
+def _list_price(
+    po: PurchaseOrder, price: Decimal, days_before: int, line: int = 0
+) -> PriceListEntry:
     return PriceListEntry(
         supplier_id=po.supplier_id,
-        sku=po.lines[0].sku,
+        sku=po.lines[line].sku,
         unit_price=price,
         effective_from=po.order_date - timedelta(days=days_before),
     )
 
 
-def _change_order(po: PurchaseOrder, price: Decimal) -> ChangeOrder:
-    return ChangeOrder(po_id=po.po_id, line_no=1, new_unit_price=price, approved=True)
+def _change_order(po: PurchaseOrder, price: Decimal, line_no: int = 1) -> ChangeOrder:
+    return ChangeOrder(po_id=po.po_id, line_no=line_no, new_unit_price=price, approved=True)
 
 
 def r_pm3(d: Draft, rng: random.Random, ctx: GenContext) -> None:
@@ -805,6 +813,50 @@ def r_pd_e2(d: Draft, rng: random.Random, ctx: GenContext) -> None:
     _ghost_po(d, rng)
 
 
+# Multi-issue cases whose second issue masks an approval (ADR-018). Each key maps to the recipe
+# that would approve on its own and the price rule that must win once the second issue is added.
+MULTI_TARGETS: dict[str, int] = {"MI-1": 3, "MI-2": 3, "MI-3": 3, "MI-4": 3}
+MULTI_SPECS: dict[str, tuple[str, str]] = {
+    "MI-1": ("SD-5", "PM-6"),
+    "MI-2": ("QM-2", "PM-4"),
+    "MI-3": ("PD-2", "PM-5"),
+    "MI-4": ("DU-4", "PM-6"),
+}
+
+
+def _second_issue_price(d: Draft, pct: Decimal) -> Decimal:
+    """Raise the price of the second invoice line so a price issue sits behind the first issue."""
+    if len(d.invoice.lines) < 2:
+        raise Retry
+    po_price = _po(d).lines[1].unit_price
+    new = _scaled(po_price, pct)
+    if new == po_price:
+        raise Retry
+    _set_line(d, 1, unit_price=new)
+    d.issues.append("price_mismatch")
+    d.tags.update({"multi_issue", "secondary_issue_masks_approval"})
+    return new
+
+
+def second_pm6(d: Draft, rng: random.Random, ctx: GenContext) -> None:
+    _second_issue_price(d, Decimal(rng.randint(250, 950)) / 100)
+
+
+def second_pm4(d: Draft, rng: random.Random, ctx: GenContext) -> None:
+    new = _second_issue_price(d, Decimal(rng.randint(300, 900)) / 100)
+    po = _po(d)
+    if rng.random() < 0.5:
+        d.price_list.append(_list_price(po, new, 20, 1))
+    else:
+        d.change_orders.append(_change_order(po, new, 2))
+
+
+def second_pm5(d: Draft, rng: random.Random, ctx: GenContext) -> None:
+    _second_issue_price(d, Decimal(rng.randint(1200, 4000)) / 100)
+
+
+SECOND_ISSUE: dict[str, Recipe] = {"PM-6": second_pm6, "PM-4": second_pm4, "PM-5": second_pm5}
+
 RECIPES: dict[str, Recipe] = {
     "PM-1": r_pm1, "PM-2": r_pm2, "PM-3": r_pm3, "PM-4": r_pm4, "PM-5": r_pm5, "PM-6": r_pm6,
     "PM-E1": r_pm_e1, "PM-E2": r_pm_e2,
@@ -830,16 +882,20 @@ BASE_OPTIONS: dict[str, dict[str, tuple[int, int]]] = {
 
 def _finalise(d: Draft, rng: random.Random) -> Bundle:
     """Add messy free text, optional multi-issue noise, then freeze the draft."""
-    eligible = d.rule_id[:2] in ("SD", "QM", "PD") and "E" not in d.rule_id
-    if eligible and len(d.invoice.lines) >= 2 and rng.random() < 0.12:
+    benign = d.base_rule[:2] in ("SD", "QM", "PD") and "E" not in d.base_rule
+    if benign and d.rule_id == d.base_rule and len(d.invoice.lines) >= 2 and rng.random() < 0.12:
         second = d.invoice.lines[1]
-        _set_line(d, 1, unit_price=_quant(second.unit_price * Decimal("1.01")))
-        d.issues.append("price_mismatch")
-        d.tags.add("multi_issue")
+        value = Decimal(second.quantity) * second.unit_price
+        pct = min(Decimal("1.0"), Decimal(40) / value * 100)  # stays inside the price tolerance
+        new = _scaled(second.unit_price, pct)
+        if pct >= Decimal("0.2") and new != second.unit_price:
+            _set_line(d, 1, unit_price=new)
+            d.issues.append("price_mismatch")
+            d.tags.update({"multi_issue", "benign_secondary_issue"})
     if d.invoice.supplier_note is None and rng.random() < 0.12:
         d.invoice = d.invoice.model_copy(update={"supplier_note": rng.choice(_BENIGN_NOTES)})
-    primary = TYPE_BY_PREFIX[d.rule_id[:2]]
-    if d.rule_id == "DU-4":
+    primary = d.primary_type
+    if d.base_rule == "DU-4":
         message = _MESSAGES["duplicate_invoice"][0]
     elif rng.random() < 0.15:
         message = _GENERIC_MESSAGE
@@ -856,7 +912,8 @@ def _finalise(d: Draft, rng: random.Random) -> Bundle:
     )
     pos = [p for p in (d.po, *d.extra_pos) if p is not None]
     return Bundle(
-        rule_id=d.rule_id, case=case, issues=tuple(d.issues), tags=tuple(sorted(d.tags)),
+        rule_id=d.rule_id, primary_type=d.primary_type, case=case, issues=tuple(d.issues),
+        tags=tuple(sorted(d.tags)),
         pos=tuple(pos), stored=tuple(d.stored), price_list=tuple(d.price_list),
         change_orders=tuple(d.change_orders), new_suppliers=tuple(d.new_suppliers),
     )  # fmt: skip
@@ -880,30 +937,31 @@ def assemble_world(pool: list[Supplier], bundles: list[Bundle]) -> World:
 
 def _matches_intent(engine: PolicyEngine, bundle: Bundle, world: World) -> bool:
     result = engine.resolve(bundle.case, world, bundle.issues)
-    return (
-        result.rule_id == bundle.rule_id
-        and result.primary_type == TYPE_BY_PREFIX[bundle.rule_id[:2]]
-    )
+    return result.rule_id == bundle.rule_id and result.primary_type == bundle.primary_type
 
 
 def _build_bundle(
-    seed: int, idx: int, rule_id: str, attempt: int, ctx: GenContext, engine: PolicyEngine
+    seed: int, idx: int, spec: str, attempt: int, ctx: GenContext, engine: PolicyEngine
 ) -> Bundle:
+    base_rule, rule_id = MULTI_SPECS.get(spec, (spec, spec))
     for local in range(MAX_LOCAL_TRIES):
         rng = random.Random(f"{seed}:{idx}:{attempt}:{local}")  # noqa: S311 - synthetic data
         try:
-            draft = _make_base(rng, idx, rule_id, ctx, **BASE_OPTIONS.get(rule_id, {}))
-            RECIPES[rule_id](draft, rng, ctx)
+            options = BASE_OPTIONS.get(base_rule, {})
+            draft = _make_base(rng, idx, rule_id, ctx, base_rule=base_rule, **options)
+            RECIPES[base_rule](draft, rng, ctx)
+            if spec in MULTI_SPECS:
+                SECOND_ISSUE[rule_id](draft, rng, ctx)
             bundle = _finalise(draft, rng)
         except Retry:
             continue
         if _matches_intent(engine, bundle, assemble_world(ctx.pool, [bundle])):
             return bundle
-    raise RuntimeError(f"could not build a valid case for rule {rule_id} (case {idx})")
+    raise RuntimeError(f"could not build a valid case for {spec} (case {idx})")
 
 
 def _plan(seed: int) -> list[str]:
-    rules = [rule for rule, n in TARGETS.items() for _ in range(n)]
+    rules = [rule for rule, n in {**TARGETS, **MULTI_TARGETS}.items() for _ in range(n)]
     random.Random(f"{seed}:order").shuffle(rules)  # noqa: S311 - synthetic data
     return rules
 
@@ -942,6 +1000,7 @@ def _label(engine: PolicyEngine, bundle: Bundle, world: World) -> CaseLabels:
         tags.add("overdue")
     return CaseLabels(
         case_id=bundle.case.case_id, issues=bundle.issues, primary_type=res.primary_type,
+        resolving_type=res.resolving_type,
         secondary_flags=res.secondary_flags, urgency=res.urgency, expected_action=res.action,
         requires_human_approval=res.requires_human_approval,
         required_approver_tier=res.approver_tier, ambiguity=res.ambiguity,

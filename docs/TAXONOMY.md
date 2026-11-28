@@ -17,9 +17,10 @@ they are used for triage, labelling and evaluation.
 
 When a case shows several issues, `primary_type` is the highest in this order:
 wrong_supplier_details, duplicate_invoice, missing_po, partial_delivery,
-quantity_mismatch, price_mismatch. The other issues become `secondary_flags`. The
-action follows the primary type's rules. Global control G-3 (bank mismatch) overrides
-everything.
+quantity_mismatch, price_mismatch. The other issues become `secondary_flags`. An approval
+needs every issue to resolve to an approval; otherwise the first issue in this order whose
+rule is not an approval decides (`resolving_type`, ADR-018). Global control G-3 (bank
+mismatch) overrides everything.
 
 ## 2. Triage outputs
 
@@ -94,9 +95,10 @@ A call is also wrong if a write tool is invoked before a passing gate decision.
 
 ## 9. Planned case mix (generator target, to be confirmed in Phase 1)
 
-About 280 cases: price_mismatch 60, missing_po 45, duplicate_invoice 45,
-wrong_supplier_details 45, quantity_mismatch 40, partial_delivery 45. About 20% have
-ambiguity other than `none`. Split is a stratified 70/30 by `primary_type` and
+292 cases: price_mismatch 60, missing_po 45, duplicate_invoice 48,
+wrong_supplier_details 48, quantity_mismatch 43, partial_delivery 48 (280 single-issue plus
+12 multi-issue cases where a second issue masks an approval). About 22% have ambiguity other
+than `none`. Split is a stratified 70/30 by `primary_type` and
 clear-versus-ambiguous. Your 60 hand labels are drawn stratified across types and
 used as the audit and calibration subset, with generator-versus-hand agreement
 reported as a label-quality metric. A separate injection suite is built in Phase 8

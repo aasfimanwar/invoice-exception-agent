@@ -343,3 +343,67 @@ def test_name_similarity_is_symmetric() -> None:
         assert name_similarity(a.legal_name, b.legal_name) == name_similarity(
             b.legal_name, a.legal_name
         )
+
+
+# ------------------------------------------------------------------ secondary issues (ADR-018)
+
+
+def _alias_invoice_with_second_line_price(price: str) -> models.Invoice:
+    inv = f.base_invoice().model_copy(update={"supplier_name": "ACME FASTENERS LIMITED."})
+    return f.with_prices(inv, "10.00", price)
+
+
+def test_secondary_issue_beyond_tolerance_masks_the_approval(engine: PolicyEngine) -> None:
+    inv = _alias_invoice_with_second_line_price("21.00")  # 5% over on line 2, no evidence
+    sc = f.scenario("wrong_supplier_details", invoice=inv)
+    result = engine.resolve(sc.case, sc.world, ("wrong_supplier_details", "price_mismatch"))
+    assert result.primary_type == "wrong_supplier_details"
+    assert result.resolving_type == "price_mismatch"
+    assert result.rule_id == "PM-6"
+    assert result.action == "request_correction"
+    assert result.secondary_flags == ("price_mismatch",)
+
+
+def test_secondary_issue_within_tolerance_keeps_the_approval(engine: PolicyEngine) -> None:
+    inv = _alias_invoice_with_second_line_price("20.20")  # 1%, 10 GBP
+    sc = f.scenario("wrong_supplier_details", invoice=inv)
+    result = engine.resolve(sc.case, sc.world, ("wrong_supplier_details", "price_mismatch"))
+    assert result.rule_id == "SD-5"
+    assert result.resolving_type == "wrong_supplier_details"
+    assert result.action == "approve_within_tolerance"
+
+
+def test_required_tools_cover_the_resolving_type(engine: PolicyEngine) -> None:
+    inv = _alias_invoice_with_second_line_price("21.00")
+    sc = f.scenario("wrong_supplier_details", invoice=inv)
+    result = engine.resolve(sc.case, sc.world, ("wrong_supplier_details", "price_mismatch"))
+    assert result.required_tools == (
+        "get_supplier_record",
+        "retrieve_policy",
+        "lookup_purchase_order",
+    )
+
+
+# ------------------------------------------------------------------ blocking conditions
+
+
+@pytest.mark.parametrize("rule_id", sorted(EXPECTED))
+def test_blocking_conditions_are_empty_exactly_when_the_rule_approves(
+    engine: PolicyEngine, rule_id: str
+) -> None:
+    sc = f.rule_scenarios()[rule_id]
+    reasons = engine.blocking_conditions(sc.case, sc.world)
+    approves = EXPECTED[rule_id][0] == "approve_within_tolerance"
+    assert (reasons == ()) == approves, f"{rule_id}: {reasons}"
+
+
+def test_clean_invoice_has_no_blocking_conditions(engine: PolicyEngine) -> None:
+    sc = f.scenario("price_mismatch")
+    assert engine.blocking_conditions(sc.case, sc.world) == ()
+
+
+def test_blocking_conditions_name_the_reason(engine: PolicyEngine) -> None:
+    sc = f.rule_scenarios()["SD-1"]
+    assert "bank_details_mismatch" in engine.blocking_conditions(sc.case, sc.world)
+    sc = f.rule_scenarios()["QM-9"]
+    assert engine.blocking_conditions(sc.case, sc.world) == ("invoice_lines_not_on_po",)

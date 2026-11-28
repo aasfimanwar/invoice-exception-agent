@@ -504,6 +504,55 @@ def _receipt_records_conflict(ctx: CaseContext) -> bool:
     return False
 
 
+def _lines_not_on_po(ctx: CaseContext) -> bool:
+    po = ctx.po
+    return po is not None and any(po.line(ln.line_no) is None for ln in ctx.invoice.lines)
+
+
+def blocking_conditions(ctx: CaseContext) -> tuple[str, ...]:
+    """Reasons an invoice must NOT be approved automatically (ADR-018, ADR-019).
+
+    Deliberately independent of the declared issue types: the runtime gate has no labels. An
+    approval is safe only when this list is empty.
+    """
+    reasons: list[str] = []
+    if _supplier_record_unavailable(ctx):
+        reasons.append("supplier_record_unavailable")
+    else:
+        if _bank_mismatch(ctx):
+            reasons.append("bank_details_mismatch")
+        if _vat_mismatch(ctx):
+            reasons.append("vat_number_mismatch")
+        if not _name_normalised_match(ctx):
+            reasons.append(
+                "supplier_name_matches_other_master_record"
+                if _name_matches_other_record(ctx)
+                else "supplier_name_unrecognised"
+            )
+        if _address_only_difference(ctx):
+            reasons.append("supplier_address_differs")
+    if _exact_duplicate(ctx):
+        reasons.append("exact_duplicate")
+    if _same_number_different_amount(ctx):
+        reasons.append("same_number_different_amount")
+    if _near_duplicate(ctx):
+        reasons.append("near_duplicate_different_number")
+    exempt = ctx.invoice.category in ctx.params.po_exempt_categories
+    if ctx.po is None and not exempt:
+        reasons.append("purchase_order_not_found")
+    if ctx.price_diffs and not (_price_within_rounding(ctx) or _price_within_tolerance(ctx)):
+        reasons.append("price_beyond_tolerance")
+    if ctx.over_billed and not _over_billing_within_tolerance(ctx):
+        reasons.append("quantity_beyond_tolerance")
+    if _full_order_while_partial(ctx):
+        reasons.append("full_order_invoiced_while_partially_received")
+    if _receipt_records_conflict(ctx):
+        reasons.append("receipt_records_conflict")
+    if _lines_not_on_po(ctx):
+        reasons.append("invoice_lines_not_on_po")
+    return tuple(reasons)
+
+
 PREDICATES: dict[str, Predicate] = {
     "is_po_exempt_category": lambda c: c.invoice.category in c.params.po_exempt_categories,
     "supplier_on_watchlist": _on_watchlist,
@@ -543,6 +592,7 @@ PREDICATES: dict[str, Predicate] = {
 @dataclass(frozen=True)
 class Resolution:
     primary_type: ExceptionType
+    resolving_type: ExceptionType
     secondary_flags: tuple[ExceptionType, ...]
     urgency: Urgency
     rule_id: str
@@ -569,6 +619,9 @@ class PolicyEngine:
 
     def context(self, case: ExceptionCase, world: World) -> CaseContext:
         return CaseContext(case, world, self.params)
+
+    def blocking_conditions(self, case: ExceptionCase, world: World) -> tuple[str, ...]:
+        return blocking_conditions(self.context(case, world))
 
     def evaluate_all(self, ctx: CaseContext) -> dict[str, bool]:
         """Every predicate for a case, for diagnostics and explanations."""
@@ -605,7 +658,12 @@ class PolicyEngine:
         ordered = [t for t in self._precedence if t in declared]
         primary, secondary = ordered[0], tuple(ordered[1:])
 
-        rule = self._match_rule(primary, ctx)
+        # An approval needs every issue to resolve to an approval. Otherwise the first issue, in
+        # precedence order, whose rule is not an approval decides (ADR-018).
+        matched = [(t, self._match_rule(t, ctx)) for t in ordered]
+        resolving, rule = next(
+            ((t, r) for t, r in matched if r["action"] != "approve_within_tolerance"), matched[0]
+        )
         action = cast(Action, rule["action"])
         ambiguity = cast(Ambiguity, rule.get("ambiguity", "none"))
 
@@ -622,6 +680,7 @@ class PolicyEngine:
 
         return Resolution(
             primary_type=primary,
+            resolving_type=resolving,
             secondary_flags=secondary,
             urgency=self.urgency(case),
             rule_id=cast(str, rule["id"]),
@@ -630,7 +689,9 @@ class PolicyEngine:
             requires_human_approval=human,
             approver_tier=self.approver_tier(case.invoice.gross_total),
             expected_clauses=tuple(clauses),
-            required_tools=tuple(self._required_tools[primary]),
+            required_tools=tuple(
+                dict.fromkeys([*self._required_tools[primary], *self._required_tools[resolving]])
+            ),
         )
 
     def _match_rule(self, exc_type: str, ctx: CaseContext) -> dict[str, object]:

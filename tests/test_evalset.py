@@ -34,11 +34,11 @@ def test_dev_and_test_partition_all_cases(dataset: Dataset, split: SplitDef) -> 
     everything = {c.case_id for c in dataset.cases}
     assert set(split.dev) | set(split.test) == everything
     assert not set(split.dev) & set(split.test)
-    assert len(split.dev) + len(split.test) == 280
+    assert len(split.dev) + len(split.test) == len(dataset.cases) == 292
 
 
 def test_split_is_stratified_about_seventy_thirty(dataset: Dataset, split: SplitDef) -> None:
-    assert 0.27 <= len(split.test) / 280 <= 0.33
+    assert 0.27 <= len(split.test) / len(dataset.cases) <= 0.33
     totals = Counter(lb.stratum for lb in dataset.labels)
     assert set(split.strata) == set(totals)
     for stratum, counts in split.strata.items():

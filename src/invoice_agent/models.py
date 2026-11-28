@@ -172,6 +172,7 @@ class CaseLabels(Frozen):
     case_id: str
     issues: tuple[ExceptionType, ...]
     primary_type: ExceptionType
+    resolving_type: ExceptionType
     secondary_flags: tuple[ExceptionType, ...]
     urgency: Urgency
     expected_action: Action
