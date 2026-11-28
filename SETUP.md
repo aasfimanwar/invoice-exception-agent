@@ -54,3 +54,15 @@ the secret scan.
 `data/synthetic/` holds the generated dataset and `split.json`. Regenerate with
 `uv run python scripts/generate_dataset.py` then `uv run python scripts/make_split.py`; tests fail if
 the committed files drift. The test split is locked: see ADR-017.
+
+## Peak memory (for RESULTS.md)
+
+    uv run python scripts/measure_peak_memory.py -- uv run pytest -q
+
+It reports the peak memory of the whole process tree. Run it on the target machine at the end of
+each phase and record the number in `RESULTS.md`. Needs `uv add --group dev psutil types-psutil`.
+
+## Hand labelling
+
+See `labelling/INSTRUCTIONS.md`. Build or refresh the kit with `uv run python scripts/make_label_kit.py`
+(it never overwrites a sheet that already exists).

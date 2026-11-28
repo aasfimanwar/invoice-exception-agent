@@ -4,7 +4,7 @@ A multi-agent system that triages, investigates, proposes a resolution and escal
 unsure, for finance and operations exceptions. **All data is synthetic.** Built as a portfolio
 project with evaluation, observability, cost control and security as first-class parts.
 
-Status: **Phase 0 complete (awaiting approval). No agent code and no results yet.**
+Status: **Phase 0 approved. Phase 1 (data, tools, eval set) built and awaiting approval. No agent code and no results yet.**
 See [PHASES.md](PHASES.md).
 
 ## Problem

@@ -19,6 +19,8 @@ dev = [
   "types-PyYAML",
   "pre-commit>=4.0",
   "pre-commit-hooks>=6.0.0",
+  "psutil>=7.2.2",
+  "types-psutil>=7.2.2.20261122",
 ]
 
 [build-system]

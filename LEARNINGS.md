@@ -45,3 +45,9 @@ Template:
 - Cause: the test raised the invoice price to 30.00 against a PO at 10.00, so the gate rightly denied a price 200% over tolerance.
 - Fix: the scenario now changes the PO price too, so only the amount exceeds the limit.
 - Commit / run id: next commit after 7813b17.
+
+## 2026-11-23 The sheet validator counted duplicate rows as filled
+- Symptom: a test that drops one case and adds a duplicate and an unexpected row still reported 60 of 60 filled.
+- Cause: the progress counter counted every valid row, not every distinct expected case.
+- Fix: each expected case counts once, and duplicates or unexpected ids are reported as problems.
+- Commit / run id: next commit after d075d6f.

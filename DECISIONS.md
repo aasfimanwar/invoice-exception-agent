@@ -225,3 +225,15 @@ Quota snapshot (read from the consoles on 2026-11-22, details in docs/QUOTAS.md)
 **Rejected:** a gate keyed on the agent's declared issue type (the agent could pick a convenient type); free-text outbound messages; storing the idempotency key inside the model's output.
 
 **Consequences:** On all 292 cases the gate allows an approval exactly when the labels do, so there are no policy violations on this set; four deliberate code mutations (skip the VAT check, allow corrections under a bank mismatch, use the raw invoice number, drop the idempotency check) are each caught by a test. `blocking_conditions` overlaps the rule logic on purpose (defence in depth), and tests keep the two aligned. The outbox is in memory until Phase 5 adds SQLite.
+
+## ADR-020: Hand-label kit and peak-memory tool
+
+**Status:** accepted 2026-11-23
+
+**Context:** ADR-013 puts the 60 hand labels before Phase 4. The project rules also require peak memory to be recorded per phase on the target machine.
+
+**Decision:** The kit is a Markdown evidence pack plus a blank CSV sheet, in `labelling/`. The pack is rendered by calling the same read tools the agent has, so a human sees exactly the agent's evidence, and it contains no generator labels, rule ids or tags (a test checks this). Cases are shuffled so types are not grouped. `check_hand_labels.py` is blind by default (format and progress only); `--report` runs once all 60 rows are valid and writes `docs/LABEL_QUALITY.md` with agreement, Cohen's kappa, Wilson intervals, a confusion table and the disagreements. Labels are frozen once the report is read. `scripts/measure_peak_memory.py` (psutil, dev-only) reports the peak memory of a command's whole process tree.
+
+**Rejected:** a local web page for labelling (more code, more memory, no benefit for 60 rows); showing generator labels as hints; measuring memory only in the sandbox.
+
+**Consequences:** Disagreements are findings about the policy text or the engine, and are logged in `LEARNINGS.md` rather than quietly fixed. 60 rows give a Wilson interval of about 0.94 to 1.00 even at perfect agreement, so the label-quality claim stays modest.

@@ -11,6 +11,7 @@ Measured on the target machine (Windows, 8 GB RAM, Docker/WSL2 capped at about 3
 | Phase | Profile | Peak memory | Command / run id | Date |
 |---|---|---|---|---|
 | 0 | n/a | no runs | | |
+| 1 | n/a | measure on the target machine | `uv run python scripts/measure_peak_memory.py -- uv run pytest -q` | |
 
 ## Price table (for notional cost)
 
