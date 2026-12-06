@@ -1,0 +1,65 @@
+"""Run (or resume) one evaluation run. Needs a model API key only in record or live mode.
+
+Examples:
+  uv run python scripts/run_eval.py --provider fake-oracle --split dev_subset --run-id harness-1
+  uv run python scripts/run_eval.py --provider gemini --model gemini-3.1-flash-lite \
+      --split dev_subset --mode record --run-id p2-lite-dev30
+  uv run python scripts/run_eval.py --provider gemini --model gemini-3.1-flash-lite \
+      --split dev_subset --mode replay --run-id p2-lite-dev30
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from invoice_agent.runner import RunSpec, execute
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument(
+        "--provider", required=True, help="gemini, groq, fake-oracle, fake-reckless, fake-silent"
+    )
+    parser.add_argument("--model", default="")
+    parser.add_argument("--split", choices=["dev_subset", "dev", "hand"], required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--mode", choices=["replay", "record", "live"], default="replay")
+    parser.add_argument("--profile", choices=["LITE", "FULL"], default="LITE")
+    parser.add_argument("--limit", type=int, default=None, help="only the first N cases")
+    parser.add_argument("--max-tool-chars", type=int, default=3200, help="lower for Groq and Gemma")
+    args = parser.parse_args()
+    spec = RunSpec(
+        run_id=args.run_id,
+        provider=args.provider,
+        model=args.model,
+        split=args.split,
+        mode=args.mode,
+        profile=args.profile,
+        limit=args.limit,
+        max_tool_chars=args.max_tool_chars,
+    )
+    result = execute(spec)
+    progress = result["progress"]
+    print(
+        f"done {progress['done']}, already saved {progress['skipped']}, "
+        f"remaining {progress['remaining']}"
+    )
+    if progress["stopped"]:
+        print(f"stopped early: {progress['stopped']}")
+        print("Run the same command again later to resume. Finished cases are not repeated.")
+    if result["summary"]:
+        summary = result["summary"]
+        rates = summary["rates"]
+        print(
+            f"cases graded {summary['n_cases']}; success {rates['success']['value']:.3f}; "
+            f"policy violations {rates['policy_violation']['value']:.3f}"
+        )
+        folder = "_local/" if result["meta"]["harness_only"] else ""
+        print(f"report: runs/{folder}{spec.run_id}/report.md")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

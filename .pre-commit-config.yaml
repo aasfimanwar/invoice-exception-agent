@@ -34,7 +34,7 @@ repos:
         language: system
       - id: mypy-strict
         name: mypy --strict
-        entry: uv run mypy
+        entry: uv run python -m mypy
         language: system
         types: [python]
         pass_filenames: false

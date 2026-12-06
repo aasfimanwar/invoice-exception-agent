@@ -1,0 +1,6 @@
+{
+  "read_on": null,
+  "note": "Prices per million tokens, copied from the provider price pages on the date above. Left empty on purpose: cost is reported as n/a until a price is recorded here (ADR-010). Never estimate. Format: {\"gemini/model-id\": {\"input\": 0.0, \"output\": 0.0}}.",
+  "currency": "USD",
+  "per_million_tokens": {}
+}

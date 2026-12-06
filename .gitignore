@@ -21,3 +21,5 @@ Thumbs.db
 # LLM recordings are committed on purpose (record/replay). Local scratch is not.
 recordings/_scratch/
 runs/_local/
+runs/usage.jsonl
+runs/*/cases/

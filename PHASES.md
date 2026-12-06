@@ -6,8 +6,8 @@ open risks. Do not start the next phase before approval.
 | # | Phase | Acceptance | Status | Approved on |
 |---|---|---|---|---|
 | 0 | Requirements, taxonomy, policy document, ADRs | approved | approved | 2026-11-22 |
-| 1 | Synthetic data generator, mock APIs, labelled eval set | suite committed | built, awaiting approval (hand labels due before Phase 4) | |
-| 2 | Single-agent baseline with eval | baseline report | not started | |
+| 1 | Synthetic data generator, mock APIs, labelled eval set | suite committed | approved (hand labels due before Phase 4) | 2026-11-28 |
+| 2 | Single-agent baseline with eval | baseline report | in progress: keyless infrastructure built; probe and recordings need keys | |
 | 3 | Multi-agent graph with checkpointing and tracing | tests pass | not started | |
 | 4 | Confidence scoring and escalation threshold | calibration report | not started | |
 | 5 | Approval UI and audit trail | demo works | not started | |

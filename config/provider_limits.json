@@ -1,0 +1,18 @@
+{
+  "read_on": "2026-11-22",
+  "source": "Google AI Studio rate-limit page and Groq organisation limits page, copied by the project owner",
+  "note": "Model ids marked id_verified false must be confirmed by scripts/probe_models.py before the first recording.",
+  "budget_rule": {
+    "daily_fraction": 0.5,
+    "window_hours": 24
+  },
+  "models": [
+    {"provider": "gemini", "model": "gemini-3.1-flash-lite", "display": "Gemini 3.1 Flash Lite", "rpm": 15, "rpd": 500, "tpm": 250000, "tpd": null, "id_verified": false},
+    {"provider": "gemini", "model": "gemini-3.5-flash-lite", "display": "Gemini 3.5 Flash Lite", "rpm": 15, "rpd": 500, "tpm": 250000, "tpd": null, "id_verified": false},
+    {"provider": "gemini", "model": "gemma-4-31b-it", "display": "Gemma 4 31B", "rpm": 30, "rpd": 14400, "tpm": 16000, "tpd": null, "id_verified": false},
+    {"provider": "gemini", "model": "gemma-4-26b-it", "display": "Gemma 4 26B", "rpm": 30, "rpd": 14400, "tpm": 16000, "tpd": null, "id_verified": false},
+    {"provider": "groq", "model": "openai/gpt-oss-120b", "display": "gpt-oss-120b", "rpm": 30, "rpd": 1000, "tpm": 8000, "tpd": 200000, "id_verified": true},
+    {"provider": "groq", "model": "openai/gpt-oss-20b", "display": "gpt-oss-20b", "rpm": 30, "rpd": 1000, "tpm": 8000, "tpd": 200000, "id_verified": true},
+    {"provider": "groq", "model": "qwen/qwen3.8-27b", "display": "qwen3.8-27b", "rpm": 30, "rpd": 1000, "tpm": 8000, "tpd": 200000, "id_verified": true}
+  ]
+}

@@ -237,3 +237,47 @@ Quota snapshot (read from the consoles on 2026-11-22, details in docs/QUOTAS.md)
 **Rejected:** a local web page for labelling (more code, more memory, no benefit for 60 rows); showing generator labels as hints; measuring memory only in the sandbox.
 
 **Consequences:** Disagreements are findings about the policy text or the engine, and are logged in `LEARNINGS.md` rather than quietly fixed. 60 rows give a Wilson interval of about 0.94 to 1.00 even at perfect agreement, so the label-quality claim stays modest.
+
+## ADR-021: Provider layer, record/replay, retries and the rolling budget
+
+**Status:** accepted 2026-11-28 (the owner asked to proceed on the proposed defaults)
+
+**Context:** ADR-004, ADR-005 and ADR-006 need one provider interface, deterministic replay in CI, and quota discipline on free tiers.
+
+**Decision:** `llm.py` defines a request type hashed over provider, model, system prompt, messages and decoding parameters (metadata such as the case id is excluded). `RecordReplayProvider` has three modes: replay (a miss fails with "re-record required"), record (reuse or call and save) and live. Adapters for Gemini and Groq use plain HTTPS through `httpx` with the key in a header only, so no vendor SDK is needed and exactly what is hashed and sent is under our control. Gemma models get the system prompt folded into the first message and no JSON mime type, because those may be unsupported (to be verified by the probe). `RetryingProvider` backs off exponentially, honours Retry-After and adds seeded jitter. `limits.py` reads the console limits from `config/provider_limits.json`, keeps a rolling 24-hour usage log, stops at 50% of each model's daily requests (and tokens where a daily token limit exists), paces requests and tokens per minute, and rejects any single request larger than the per-minute token limit. Budget stops are clean: finished cases are kept and the same command resumes later. Failed attempts still count against the budget.
+
+**Rejected:** vendor SDKs (heavier, and they hide the request); calendar-day budgets (provider reset times are not known, a rolling window is safe whatever they are); recording secrets or metadata.
+
+**Consequences:** All of it is tested with mocked HTTP. Nothing here has met a real API yet: the capability probe (`scripts/probe_models.py`) is the first live step, and model ids marked unverified in the config must be confirmed by it.
+
+## ADR-022: Single-agent baseline protocol and guards
+
+**Status:** accepted 2026-11-28
+
+**Context:** The baseline must work identically on Gemini, Gemma and Groq models and record cleanly.
+
+**Decision:** The agent replies with exactly one JSON object per step, either `call_tool` or `finish`, validated by a schema, with one repair retry. It has all eight tools; write tools pass the gate (ADR-019). Guards: 8 steps, a cumulative input-token budget per case, a loop guard (a third identical call stops the run), retries with backoff for transient tool errors, and truncated tool output. When a guard or a provider failure stops a case, the run escalates and is flagged `forced`, and a forced run is never counted as a success. A missing recording is never swallowed: it raises, so CI fails. The system prompt names the types, the precedence, the urgency bands and the actions, but not the tolerances or limits; those must come from `retrieve_policy` (a test checks the numbers are absent). One sample per case at temperature 0.
+
+**Rejected:** native function calling (differs by provider, unverified on Gemma, harder to record); putting tolerances in the prompt (it would hide whether retrieval works).
+
+**Consequences:** Intervals reflect variation between cases, not randomness inside the model, and every report says so. Groq and Gemma need a smaller `--max-tool-chars` because of their per-minute token limits.
+
+## ADR-023: Graders, metrics and the run store
+
+**Status:** accepted 2026-11-28
+
+**Decision:** Grading is programmatic. Per case: primary type, action, urgency, human-approval flag, required tools, effect consistency (the right write tool took effect, or no write for an escalation), policy violations (an executed approval the policy forbids, or an executed non-dispute write under a bank mismatch), denied write attempts, forced stops, tokens, calls and latency. Task success needs a finished run, the right action, a consistent effect and no violation. Metrics carry percentile bootstrap 95% intervals, and a paired bootstrap compares two systems on the same cases. Cost is tokens times a price from `config/prices.json`, which is empty until the owner records prices, so cost shows n/a rather than an estimate. A run saves one file per case and resumes from them. A fake provider marks a run harness-only: it is written outside the committed folder, its report says so, and the RESULTS writer refuses it. `config.json`, `metrics.json` and `report.md` are committed per real run; per-case files are git-ignored because replaying the recordings regenerates them.
+
+**Rejected:** an LLM judge for decisions (programmatic grading is exact and free); estimating prices; counting a guard-forced escalation as a success.
+
+**Consequences:** Real numbers appear only after real recordings. Until then every figure from the harness is a test of the harness.
+
+## ADR-024: Build the keyless parts first
+
+**Status:** accepted 2026-11-28 (requested by the owner)
+
+**Decision:** Phases 2 to 5, 7 and 8 are built and tested against scripted and oracle fake providers, so no API key is needed yet. Keys are needed for exactly three things: the capability probe, recordings, and therefore every reported result. No result will be reported, and no live behaviour is assumed, until those runs have happened. The first live step is a shake-down: probe, then a small recording, then fixes to the adapters if the real APIs differ from the documented shapes.
+
+**Rejected:** waiting for keys before building; reporting numbers from fake runs.
+
+**Consequences:** Some adapter details may need correction at the shake-down. The unit tests use the documented request and response shapes.

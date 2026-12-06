@@ -22,7 +22,7 @@ uv run python -m pre_commit install
 # 5. Checks (all should pass at Phase 0)
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy
+uv run python -m mypy
 uv run pytest
 uv run python scripts/render_policy.py --check
 ```
@@ -66,3 +66,23 @@ each phase and record the number in `RESULTS.md`. Needs `uv add --group dev psut
 
 See `labelling/INSTRUCTIONS.md`. Build or refresh the kit with `uv run python scripts/make_label_kit.py`
 (it never overwrites a sheet that already exists).
+
+## Running the evaluation (Phase 2)
+
+Harness check with a fake model (no key, never a result; output goes to `runs/_local/`):
+
+    uv run python scripts/run_eval.py --provider fake-oracle --split dev_subset --run-id harness-1
+
+When you have API keys in `.env`:
+
+    uv add httpx                      # once, if you have not already
+    uv run python scripts/probe_models.py --targets gemini:gemini-3.1-flash-lite groq:openai/gpt-oss-120b
+    uv run python scripts/run_eval.py --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p2-lite-dev30
+    uv run python scripts/run_eval.py --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode replay --run-id p2-lite-dev30
+
+Record mode stops cleanly when half of a model's daily limit is used. Run the same command the next
+day to resume; finished cases are not repeated. Commit `recordings/` so CI can replay. Add prices to
+`config/prices.json` to get a cost figure. Never paste keys into chat.
+
+If Smart App Control blocks a tool launcher (`os error 4551`), run it as a module, for example
+`uv run python -m mypy` or `uv run python -m pre_commit`.
