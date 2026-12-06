@@ -89,7 +89,7 @@ def main() -> int:
                     parse_step(text)
                 checks[name] = "pass"
             except (LLMError, ValueError) as exc:
-                checks[name] = f"FAIL: {type(exc).__name__}: {str(exc)[:160]}"
+                checks[name] = f"FAIL: {type(exc).__name__}: {str(exc)[:500]}"
         print(f"\n{target}")
         for name, outcome in checks.items():
             print(f"  {name}: {outcome}")

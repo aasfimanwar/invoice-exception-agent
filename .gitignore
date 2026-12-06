@@ -23,3 +23,5 @@ recordings/_scratch/
 runs/_local/
 runs/usage.jsonl
 runs/*/cases/
+runs/*/traces.jsonl
+repo-snapshot.zip

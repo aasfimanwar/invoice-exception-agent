@@ -86,3 +86,28 @@ day to resume; finished cases are not repeated. Commit `recordings/` so CI can r
 
 If Smart App Control blocks a tool launcher (`os error 4551`), run it as a module, for example
 `uv run python -m mypy` or `uv run python -m pre_commit`.
+
+## Running the multi-agent graph (Phase 3)
+
+First install the new dependencies and commit the updated lock file:
+
+    uv sync --group dev
+
+Harness check with the fake multi-agent oracle (no key, never a result; output goes to
+`runs/_local/`):
+
+    uv run python scripts/run_eval.py --system multi --provider fake-oracle --split dev_subset --run-id harness-multi-1
+
+A real recording (same quota rules as Phase 2; run the same command again on later days to resume):
+
+    uv run python scripts/run_eval.py --system multi --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3-lite-dev30
+    uv run python scripts/run_eval.py --system multi --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode replay --run-id p3-lite-dev30
+
+For the Phase 6 ablation, add `--no-supervisor` and use a different run id.
+
+Each run folder holds `graph.sqlite` (checkpoints) and `traces.jsonl` (spans: names, timings, tokens,
+tool names and statuses, no prompts). Both are git-ignored. Use a new run id when you change any
+setting; a changed setting under an old run id is not detected.
+
+Phase 3 memory check: `uv run python scripts/measure_peak_memory.py -- uv run pytest -q`, then record
+the figure in RESULTS.md.

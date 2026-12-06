@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -67,9 +67,11 @@ def _schema_signature(schema: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
-def tool_prompt() -> str:
+def tool_prompt(names: Sequence[str] | None = None) -> str:
     lines = []
     for spec in SPECS:
+        if names is not None and spec.name not in names:
+            continue
         sig = _schema_signature(spec.model.model_json_schema())
         lines.append(f"- {spec.name}({sig}): {spec.description}")
     return "\n".join(lines)
@@ -178,6 +180,8 @@ class AgentRun(Frozen):
     model_versions: tuple[str, ...] = ()
     error: str | None = None
     transcript: tuple[Message, ...] = ()
+    calls_by_role: dict[str, int] = Field(default_factory=dict)  # multi-agent only
+    revisions: int = 0  # supervisor revise rounds, multi-agent only
 
     @property
     def effective_action(self) -> str | None:
@@ -200,16 +204,16 @@ def case_message(case: ExceptionCase) -> str:
     return json.dumps(payload, separators=(",", ":"))
 
 
-def _truncate(text: str, limit: int) -> str:
+def truncate(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + '..."[truncated]"'
 
 
-def _tool_result_message(name: str, result: ToolResult, limit: int) -> str:
+def tool_result_message(name: str, result: ToolResult, limit: int) -> str:
     body = {"tool": name, "ok": result.ok, "data": result.data, "error": result.error}
-    return _truncate(json.dumps({"tool_result": body}, separators=(",", ":")), limit)
+    return truncate(json.dumps({"tool_result": body}, separators=(",", ":")), limit)
 
 
-def _call_status(result: ToolResult) -> str:
+def call_status(result: ToolResult) -> str:
     return str(result.data.get("status", "ok")) if result.ok else (result.error or "error")
 
 
@@ -318,10 +322,10 @@ def run_agent(
                 tool=step.tool,
                 arguments=step.arguments,
                 ok=result.ok,
-                status=_call_status(result),
+                status=call_status(result),
                 error=result.error,
             )
         )
-        body = _tool_result_message(step.tool, result, config.max_tool_chars)
+        body = tool_result_message(step.tool, result, config.max_tool_chars)
         messages.append(Message(role="user", content=body))
     return finish("step_limit", forced=True, error=f"no decision after {config.max_steps} steps")

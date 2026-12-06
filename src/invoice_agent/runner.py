@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from invoice_agent.agent import PROMPT_VERSION, AgentConfig, run_agent
+from invoice_agent.agent import PROMPT_VERSION, AgentConfig, AgentRun, run_agent
 from invoice_agent.evalset import SplitName, load_dataset, load_split, select
 from invoice_agent.evaluation import (
     RunProgress,
@@ -19,13 +21,17 @@ from invoice_agent.evaluation import (
     run_system,
     summarise,
 )
-from invoice_agent.fakes import OracleMode, OracleProvider
+from invoice_agent.fakes import MultiOracleProvider, OracleMode, OracleProvider
+from invoice_agent.graph import run_multi_agent, sqlite_checkpointer
 from invoice_agent.limits import BudgetGuard, MeteredProvider, UsageLog, load_limits
 from invoice_agent.llm import Mode, Provider, RecordReplayProvider, RetryingProvider
-from invoice_agent.models import Dataset
+from invoice_agent.models import Dataset, ExceptionCase
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.policy_file import REPO_ROOT
 from invoice_agent.providers import load_env_file, make_provider
+from invoice_agent.roles import MULTI_PROMPT_VERSION, MultiConfig
+from invoice_agent.tools import MockToolLayer
+from invoice_agent.tracing import file_tracing
 
 FAKES: dict[str, OracleMode] = {
     "fake-oracle": "perfect",
@@ -44,6 +50,9 @@ class RunSpec:
     profile: str = "LITE"
     limit: int | None = None
     max_tool_chars: int = 3200
+    system: Literal["single", "multi"] = "single"
+    supervisor: bool = True  # multi only: the verifier switch for the Phase 6 ablation
+    max_revisions: int = 1
     runs_root: Path = REPO_ROOT / "runs"
     recordings_dir: Path = REPO_ROOT / "recordings"
     usage_log: Path = REPO_ROOT / "runs" / "usage.jsonl"
@@ -54,6 +63,8 @@ class RunSpec:
 def build_provider(spec: RunSpec, dataset: Dataset) -> tuple[Provider, bool]:
     """Return (provider, harness_only). Fakes bypass record/replay and are flagged."""
     if spec.provider in FAKES:
+        if spec.system == "multi":
+            return MultiOracleProvider(dataset, FAKES[spec.provider]), True
         return OracleProvider(dataset, FAKES[spec.provider]), True
     if spec.mode == "replay":
         return RecordReplayProvider("replay", spec.recordings_dir), False
@@ -74,41 +85,63 @@ def execute(
     if spec.limit is not None:
         cases = cases[: spec.limit]
     provider, harness_only = build_provider(spec, dataset)
-    config = AgentConfig(
-        provider="fake" if harness_only else spec.provider,
-        model="oracle-1" if harness_only else spec.model,
-        max_tool_chars=spec.max_tool_chars,
-    )
+    provider_name = "fake" if harness_only else spec.provider
+    model_name = "oracle-1" if harness_only else spec.model
     root = spec.runs_root / "_local" if harness_only else spec.runs_root
     store = RunStore(root, spec.run_id)
     manifest_path = REPO_ROOT / "data" / "synthetic" / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    multi = spec.system == "multi"
     meta: dict[str, Any] = {
         "run_id": spec.run_id,
-        "system": "single",
-        "provider": config.provider,
-        "model": config.model,
+        "system": spec.system,
+        "provider": provider_name,
+        "model": model_name,
         "profile": spec.profile,
         "split": spec.split,
         "mode": spec.mode,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": MULTI_PROMPT_VERSION if multi else PROMPT_VERSION,
         "harness_only": harness_only,
         "dataset_sha256": manifest["sha256"],
         "cases_requested": len(cases),
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    if multi:
+        meta["supervisor"] = spec.supervisor
+        meta["max_revisions"] = spec.max_revisions
     store.write_config(meta)
-    progress: RunProgress = run_system(
-        cases,
-        dataset.world,
-        engine,
-        lambda case, layer: run_agent(case, layer, provider, config),
-        store,
-    )
+    with ExitStack() as stack:
+        runner: Callable[[ExceptionCase, MockToolLayer], AgentRun]
+        if multi:
+            multi_config = MultiConfig(
+                provider=provider_name,
+                model=model_name,
+                max_tool_chars=spec.max_tool_chars,
+                use_supervisor=spec.supervisor,
+                max_revisions=spec.max_revisions,
+            )
+            saver = stack.enter_context(sqlite_checkpointer(store.dir / "graph.sqlite"))
+            tracing = file_tracing(store.dir / "traces.jsonl")
+            stack.callback(tracing.close)
+
+            def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:
+                return run_multi_agent(
+                    case, layer, provider, multi_config, checkpointer=saver, tracing=tracing
+                )
+
+        else:
+            config = AgentConfig(
+                provider=provider_name, model=model_name, max_tool_chars=spec.max_tool_chars
+            )
+
+            def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:
+                return run_agent(case, layer, provider, config)
+
+        progress: RunProgress = run_system(cases, dataset.world, engine, runner, store)
     runs = store.load_all()
     result: dict[str, Any] = {"meta": meta, "progress": progress.model_dump(), "summary": None}
     if runs:
-        price = load_prices(spec.prices_path, config.provider, config.model)
+        price = load_prices(spec.prices_path, provider_name, model_name)
         labels = {lb.case_id: lb for lb in dataset.labels}
         by_id = {c.case_id: c for c in dataset.cases}
         summary = summarise(grade_runs(runs, labels, by_id, dataset.world, engine, price))

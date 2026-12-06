@@ -29,6 +29,11 @@ def main() -> int:
     parser.add_argument("--profile", choices=["LITE", "FULL"], default="LITE")
     parser.add_argument("--limit", type=int, default=None, help="only the first N cases")
     parser.add_argument("--max-tool-chars", type=int, default=3200, help="lower for Groq and Gemma")
+    parser.add_argument("--system", choices=["single", "multi"], default="single")
+    parser.add_argument(
+        "--no-supervisor", action="store_true", help="multi only: skip the supervisor review"
+    )
+    parser.add_argument("--max-revisions", type=int, default=1, help="multi only")
     args = parser.parse_args()
     spec = RunSpec(
         run_id=args.run_id,
@@ -39,6 +44,9 @@ def main() -> int:
         profile=args.profile,
         limit=args.limit,
         max_tool_chars=args.max_tool_chars,
+        system=args.system,
+        supervisor=not args.no_supervisor,
+        max_revisions=args.max_revisions,
     )
     result = execute(spec)
     progress = result["progress"]

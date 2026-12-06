@@ -281,3 +281,54 @@ Quota snapshot (read from the consoles on 2026-11-22, details in docs/QUOTAS.md)
 **Rejected:** waiting for keys before building; reporting numbers from fake runs.
 
 **Consequences:** Some adapter details may need correction at the shake-down. The unit tests use the documented request and response shapes.
+
+## ADR-025: Groq reasoning models get effort `low` and output headroom
+
+**Status:** accepted 2026-12-06
+
+**Context:** The first probe (2026-12-06) passed for Gemini 3.1 Flash-Lite. For Groq `openai/gpt-oss-120b` the one-line JSON check passed, but the step protocol and the 5k-token prompt failed with HTTP 400 "Failed to validate JSON". The cause is not confirmed. Reasoning tokens count against the output limit, so a short limit can cut the JSON off; Groq forum reports also describe intermittent `json_validate_failed` errors on gpt-oss.
+
+**Decision:** For models starting with `openai/gpt-oss` the Groq adapter sends `reasoning_effort: low` and adds 1,500 tokens of output headroom. Both are provider details and are not part of the request hash. Error text now keeps Groq's error code and `failed_generation` so the next failure shows what the model produced.
+
+**Consequences:** Groq requests are slightly larger against the 8K tokens-per-minute limit. If the probe still fails, read `failed_generation` before changing anything else; the Groq role (judge on 60 cases, alternate system under test in Phase 6) is not needed before then.
+
+**Update 2026-12-06 (second probe):** the settings above did not fix it, and the error carried no `failed_generation`, so truncation is not the explanation (an empty generation fits better; unconfirmed). The adapter now retries once without JSON mode when Groq answers `json_validate_failed`. The agents already extract JSON from plain text and repair once, so this costs one extra request only when JSON mode fails. Re-run the probe to see whether it passes; the retry is untested against the real API.
+
+## ADR-026: Multi-agent graph: propose, review, then execute in code
+
+**Status:** accepted 2026-12-06 (requested by the owner: build each phase whole)
+
+**Context:** Phase 3 needs a multi-agent system that Phase 6 can compare with the single-agent baseline on the same cases, with and without a verifier. Writes have side effects, so a reviewer that runs after a write cannot undo anything.
+
+**Decision:** A LangGraph state machine with four model roles and one code step:
+
+```mermaid
+flowchart LR
+  T[triage] --> I[investigator] --> R[resolver] --> S[supervisor]
+  S -- accept --> X[executor: code]
+  S -- revise, once --> R
+  S -- escalate or second revise --> X
+  X --> F[finalize]
+```
+
+- Triage (no tools): suspected types and urgency. Investigator (four read tools): evidence and a report. Resolver (policy tool only): proposes an action and write arguments. Supervisor (policy tool only): accept, revise or escalate.
+- Nothing is written before the supervisor accepts. The executor is plain code: it takes the write tool from the approved action (a fixed map), sets `invoice_id` from the case, and calls the tool through the policy gate (ADR-019). A revise sends feedback to the resolver once (`max_revisions`); a second revise, or an escalate, turns the proposal into a human escalation, which is always safe because nothing has been written.
+- Same protocol and guards as the baseline (ADR-022): one JSON object per step, one repair retry per role, loop guard, step limits per role, one cumulative input-token budget per case. A guard failure ends the case as a forced escalation. Gate answers (`denied`, `pending_approval`) are accepted as in the baseline.
+- `--no-supervisor` removes the review step so Phase 6 can measure the verifier. The single-agent prompt and recordings are untouched (the prompt text is byte-identical).
+- Output is the same `AgentRun` record (`system: multi`), plus `calls_by_role` and `revisions`, so grading and reports work unchanged.
+
+**Rejected:** letting the resolver write before review (a reviewer could not undo it); one shared conversation for all roles (context grows and roles contaminate each other); native function calling (ADR-022); a model that routes between agents (more calls and more ways to fail for four fixed stages); letting model text choose the write tool.
+
+**Consequences:** More model calls per case than the baseline, and every role prompt repeats the domain rules on purpose, so a role can be changed without touching the others. Calls per role are logged for every case. The real cost and quality effect is unknown until a real recording exists. The urgency in a multi-agent decision comes from the triage model, as the baseline's comes from its single model.
+
+## ADR-027: Checkpointing and tracing for the graph
+
+**Status:** accepted 2026-12-06
+
+**Context:** ADR-009 chose OpenTelemetry spans exported to Langfuse and a SQLite checkpointer. Langfuse export cannot be tested without keys and a live project.
+
+**Decision:** The SQLite checkpointer (`runs/<run_id>/graph.sqlite`, one thread per case) stores plain JSON state after every node. A case that stopped early (exhausted budget, missing recording, crash) resumes from its last finished node; a case already finished is returned without new calls. Spans use the OpenTelemetry API with a private provider per run and a local JSONL exporter (`runs/<run_id>/traces.jsonl`): `case`, `node.*`, `llm` and `tool` spans with ids, counts, tokens, tool names and statuses, never prompts or tool payloads. Langfuse export is not built yet. Both files are git-ignored.
+
+**Rejected:** the Langfuse SDK now (untestable here, and it adds a dependency before there is anything to look at); an in-memory checkpointer (no resume); Postgres (ADR-009).
+
+**Consequences:** A resumed node starts again from the beginning with a fresh tool layer, so its model calls repeat (free in record mode, which reuses recordings) and its read tools run again. A write that was executed but not yet saved would be repeated; the mock has an idempotency key, and a real system would rely on the same key. A changed setting under an old run id is not detected, so each setting gets a new run id. Adding Langfuse later means adding an exporter to the provider and a switch for `TRACE_EXPORT`; the graph does not change. This partly defers ADR-009.

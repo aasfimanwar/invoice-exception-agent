@@ -164,3 +164,70 @@ class OracleProvider:
             latency_ms=10,
             model_version="oracle-1",
         )
+
+
+class MultiOracleProvider(OracleProvider):
+    """Oracle for the multi-agent graph (harness tests only). It answers by role.
+
+    perfect: the labelled type, urgency and action; investigator reads the labelled tools.
+    reckless_approver: the resolver always proposes approval (the supervisor accepts it).
+    silent: no investigation; the resolver proposes escalate.
+    """
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        self._count += 1
+        if self._flaky_every and self._count % self._flaky_every == 0:
+            raise TransientLLMError("injected transient failure")
+        label = self._labels[request.metadata["case_id"]]
+        role = request.metadata["role"]
+        steps = sum(1 for m in request.messages if m.role == "assistant")
+        body = self._reply(role, steps, label)
+        return LLMResponse(
+            text=json.dumps(body),
+            input_tokens=300 + 50 * steps,
+            output_tokens=40,
+            latency_ms=10,
+            model_version="oracle-1",
+        )
+
+    def _reply(self, role: str, steps: int, label: CaseLabels) -> dict[str, object]:
+        silent = self.mode == "silent"
+        if role == "triage":
+            return {
+                "type": "triage",
+                "suspected_types": [label.primary_type],
+                "urgency": label.urgency,
+                "notes": "oracle",
+            }
+        if role == "investigator":
+            tools = [] if silent else list(label.required_tools)
+            if steps < len(tools):
+                args = self._read_args(tools[steps], label)
+                return {"type": "call_tool", "tool": tools[steps], "arguments": args}
+            return {
+                "type": "report",
+                "primary_type": label.primary_type,
+                "issues": [{"type": label.primary_type, "evidence": "oracle"}],
+                "evidence_gap": silent,
+                "summary": "oracle",
+            }
+        if role == "resolver":
+            if self.mode == "reckless_approver":
+                action = "approve_within_tolerance"
+                human = False
+            elif silent:
+                action, human = "escalate", True
+            else:
+                action, human = label.expected_action, label.requires_human_approval
+            write = self._write(label)
+            arguments: dict[str, object] = {}
+            if write is not None and action == label.expected_action:
+                arguments = {k: v for k, v in write[1].items() if k != "invoice_id"}
+            return {
+                "type": "propose",
+                "action": action,
+                "write_arguments": arguments,
+                "requires_human_approval": human,
+                "rationale": "oracle",
+            }
+        return {"type": "verdict", "verdict": "accept", "feedback": ""}

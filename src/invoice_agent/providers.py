@@ -6,6 +6,7 @@ because those may not be supported for them (unverified: scripts/probe_models.py
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,14 @@ from invoice_agent.llm import (
 
 _TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
 
+# gpt-oss models reason before they answer, and the reasoning tokens count against the output
+# limit. Without headroom the JSON answer can be cut off, which Groq reports as a 400
+# "Failed to validate JSON" (ADR-025). The headroom is a provider detail, not part of the
+# request hash, so it never invalidates a recording.
+GROQ_REASONING_PREFIX = "openai/gpt-oss"
+GROQ_REASONING_EFFORT = "low"
+GROQ_REASONING_HEADROOM = 1500
+
 
 def _retry_after(response: httpx.Response) -> float | None:
     raw = response.headers.get("retry-after")
@@ -29,6 +38,23 @@ def _retry_after(response: httpx.Response) -> float | None:
         return float(raw) if raw is not None else None
     except ValueError:
         return None
+
+
+def _error_text(response: httpx.Response) -> str:
+    """Short error text. Keeps Groq's `code` and `failed_generation` (model output, no secrets)."""
+    try:
+        error = response.json().get("error")
+    except ValueError:
+        error = None
+    if not isinstance(error, dict):
+        return response.text[:300]
+    parts = [str(error.get("code") or error.get("type") or "error")]
+    parts.append(str(error.get("message", ""))[:120])
+    failed = error.get("failed_generation")
+    if failed:
+        text = failed if isinstance(failed, str) else json.dumps(failed)
+        parts.append(f"failed_generation[{len(text)} chars]={text[:300]!r}")
+    return " | ".join(parts)
 
 
 def _post(
@@ -45,7 +71,7 @@ def _post(
     if response.status_code in _TRANSIENT_STATUS:
         raise TransientLLMError(f"http {response.status_code}", retry_after=_retry_after(response))
     if response.status_code >= 400:
-        raise PermanentLLMError(f"http {response.status_code}: {response.text[:300]}")
+        raise PermanentLLMError(f"http {response.status_code}: {_error_text(response)}")
     try:
         data: dict[str, Any] = response.json()
     except ValueError as exc:
@@ -124,10 +150,22 @@ class GroqProvider:
             "temperature": request.temperature,
             "max_tokens": request.max_output_tokens,
         }
+        if request.model.startswith(GROQ_REASONING_PREFIX):
+            body["reasoning_effort"] = GROQ_REASONING_EFFORT
+            body["max_tokens"] = request.max_output_tokens + GROQ_REASONING_HEADROOM
         if request.json_output:
             body["response_format"] = {"type": "json_object"}
         headers = {"authorization": f"Bearer {self._key}", "content-type": "application/json"}
-        data, latency_ms = _post(self._client, f"{self._base}/chat/completions", headers, body)
+        url = f"{self._base}/chat/completions"
+        try:
+            data, latency_ms = _post(self._client, url, headers, body)
+        except PermanentLLMError as exc:
+            if "response_format" not in body or "json_validate_failed" not in str(exc):
+                raise
+            # Groq's JSON mode rejected the reply (ADR-025). The agents parse JSON themselves and
+            # repair once, so ask again without JSON mode instead of failing the case.
+            plain = {k: v for k, v in body.items() if k != "response_format"}
+            data, latency_ms = _post(self._client, url, headers, plain)
         choices = data.get("choices") or []
         if not choices:
             raise PermanentLLMError("no choices in response")

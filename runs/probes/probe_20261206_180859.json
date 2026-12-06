@@ -1,0 +1,10 @@
+{
+  "when": "2026-12-06T18:08:59+00:00",
+  "targets": {
+    "groq:openai/gpt-oss-120b": {
+      "json_object": "pass",
+      "step_protocol": "FAIL: PermanentLLMError: http 400: json_validate_failed | Failed to validate JSON. Please adjust your prompt. See 'failed_generation' for more details.",
+      "large_prompt_5k_tokens": "FAIL: PermanentLLMError: http 400: json_validate_failed | Failed to validate JSON. Please adjust your prompt. See 'failed_generation' for more details."
+    }
+  }
+}

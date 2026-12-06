@@ -7,8 +7,8 @@ open risks. Do not start the next phase before approval.
 |---|---|---|---|---|
 | 0 | Requirements, taxonomy, policy document, ADRs | approved | approved | 2026-11-22 |
 | 1 | Synthetic data generator, mock APIs, labelled eval set | suite committed | approved (hand labels due before Phase 4) | 2026-11-28 |
-| 2 | Single-agent baseline with eval | baseline report | in progress: keyless infrastructure built; probe and recordings need keys | |
-| 3 | Multi-agent graph with checkpointing and tracing | tests pass | not started | |
+| 2 | Single-agent baseline with eval | baseline report | in progress: Gemini probe passed and the dev30 baseline is recorded (review pending); Groq probe still failing (ADR-025) | |
+| 3 | Multi-agent graph with checkpointing and tracing | tests pass | built against fakes, tests pass; no recordings yet; awaiting review | |
 | 4 | Confidence scoring and escalation threshold | calibration report | not started | |
 | 5 | Approval UI and audit trail | demo works | not started | |
 | 6 | Ablations: single vs multi-agent, with/without verifier | table with CIs | not started | |

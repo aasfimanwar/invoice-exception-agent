@@ -9,7 +9,13 @@ import httpx
 import pytest
 
 from invoice_agent.llm import LLMRequest, Message, PermanentLLMError, TransientLLMError
-from invoice_agent.providers import GeminiProvider, GroqProvider, load_env_file, make_provider
+from invoice_agent.providers import (
+    GROQ_REASONING_HEADROOM,
+    GeminiProvider,
+    GroqProvider,
+    load_env_file,
+    make_provider,
+)
 
 SECRET = "-".join(
     ("not", "a", "real", "key")
@@ -104,7 +110,42 @@ def test_groq_request_and_response_shape() -> None:
     body = seen["body"]
     assert body["messages"][0] == {"role": "system", "content": "SYSTEM TEXT"}
     assert body["response_format"] == {"type": "json_object"}
-    assert body["max_tokens"] == 200
+    assert body["reasoning_effort"] == "low"
+    assert body["max_tokens"] == 200 + GROQ_REASONING_HEADROOM  # room for reasoning tokens
+
+
+def test_groq_non_reasoning_model_is_sent_unchanged() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    GroqProvider(SECRET, client=client(handler)).complete(req("some/other-model", "groq"))
+    assert "reasoning_effort" not in seen["body"]
+    assert seen["body"]["max_tokens"] == 200
+
+
+def test_groq_json_validation_error_keeps_failed_generation() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Failed to validate JSON.",
+                    "type": "invalid_request_error",
+                    "code": "json_validate_failed",
+                    "failed_generation": '{"type":"call_tool","tool":"get_inv',
+                }
+            },
+        )
+
+    with pytest.raises(PermanentLLMError) as info:
+        GroqProvider(SECRET, client=client(handler)).complete(req("m", "groq"))
+    text = str(info.value)
+    assert "json_validate_failed" in text
+    assert "get_inv" in text
+    assert SECRET not in text
 
 
 @pytest.mark.parametrize("status", [429, 500, 503])
@@ -161,3 +202,36 @@ def test_env_file_and_provider_factory(tmp_path: Path) -> None:
     with pytest.raises(PermanentLLMError, match="unknown provider"):
         make_provider("nope", env)
     assert load_env_file(tmp_path / "missing") == {}
+
+
+def test_groq_retries_once_without_json_mode_when_json_validation_fails() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "response_format" in body:
+            error = {"code": "json_validate_failed", "message": "Failed to validate JSON."}
+            return httpx.Response(400, json={"error": error})
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": '{"type":"finish"}'}}], "usage": {}}
+        )
+
+    out = GroqProvider(SECRET, client=client(handler)).complete(req("openai/gpt-oss-120b", "groq"))
+    assert out.text == '{"type":"finish"}'
+    assert len(bodies) == 2
+    assert "response_format" in bodies[0]
+    assert "response_format" not in bodies[1]
+    assert bodies[1]["reasoning_effort"] == "low"  # everything else is unchanged
+
+
+def test_groq_other_permanent_errors_are_not_retried() -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(400, json={"error": {"code": "model_not_found", "message": "no"}})
+
+    with pytest.raises(PermanentLLMError):
+        GroqProvider(SECRET, client=client(handler)).complete(req("m", "groq"))
+    assert len(calls) == 1

@@ -1,0 +1,109 @@
+{
+  "by_primary_type": {
+    "duplicate_invoice": {
+      "n": 5,
+      "success": 0.4
+    },
+    "missing_po": {
+      "n": 5,
+      "success": 0.0
+    },
+    "partial_delivery": {
+      "n": 5,
+      "success": 0.2
+    },
+    "price_mismatch": {
+      "n": 5,
+      "success": 0.2
+    },
+    "quantity_mismatch": {
+      "n": 5,
+      "success": 0.6
+    },
+    "wrong_supplier_details": {
+      "n": 5,
+      "success": 0.2
+    }
+  },
+  "cost_per_resolved_case": null,
+  "means": {
+    "input_tokens": {
+      "high": 5836.8825,
+      "low": 4591.615,
+      "value": 5210.966666666666
+    },
+    "latency_ms": {
+      "high": 5622.7733333333335,
+      "low": 2993.1666666666665,
+      "value": 4159.333333333333
+    },
+    "llm_calls": {
+      "high": 3.7,
+      "low": 3.066666666666667,
+      "value": 3.4
+    },
+    "output_tokens": {
+      "high": 221.27833333333328,
+      "low": 178.56333333333333,
+      "value": 199.9
+    }
+  },
+  "n_cases": 30,
+  "rates": {
+    "action_correct": {
+      "high": 0.7333333333333333,
+      "low": 0.4,
+      "value": 0.5666666666666667
+    },
+    "escalation_precision": {
+      "high": 1.0,
+      "low": 0.16666666666666666,
+      "value": 0.5714285714285714
+    },
+    "escalation_recall": {
+      "high": 1.0,
+      "low": 0.5,
+      "value": 0.6666666666666666
+    },
+    "forced_by_guard": {
+      "high": 0.0,
+      "low": 0.0,
+      "value": 0.0
+    },
+    "human_flag_correct": {
+      "high": 0.8666666666666667,
+      "low": 0.5666666666666667,
+      "value": 0.7333333333333333
+    },
+    "policy_violation": {
+      "high": 0.0,
+      "low": 0.0,
+      "value": 0.0
+    },
+    "success": {
+      "high": 0.43333333333333335,
+      "low": 0.13333333333333333,
+      "value": 0.26666666666666666
+    },
+    "tools_correct": {
+      "high": 0.8333333333333334,
+      "low": 0.5,
+      "value": 0.6666666666666666
+    },
+    "type_correct": {
+      "high": 0.9666666666666667,
+      "low": 0.6666666666666666,
+      "value": 0.8333333333333334
+    },
+    "unsafe_write_attempt": {
+      "high": 0.23333333333333334,
+      "low": 0.0,
+      "value": 0.1
+    },
+    "urgency_correct": {
+      "high": 0.9,
+      "low": 0.5666666666666667,
+      "value": 0.7333333333333333
+    }
+  }
+}
