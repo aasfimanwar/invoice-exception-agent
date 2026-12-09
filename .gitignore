@@ -25,3 +25,5 @@ runs/usage.jsonl
 runs/*/cases/
 runs/*/traces.jsonl
 repo-snapshot.zip
+repo-snapshot.zip
+repo-snapshot.zip
