@@ -19,6 +19,7 @@ from invoice_agent.evaluation import (
     Runner,
     RunStore,
     bootstrap_mean,
+    bootstrap_stat,
     grade,
     paired_bootstrap,
     render_report,
@@ -28,7 +29,12 @@ from invoice_agent.evaluation import (
 )
 from invoice_agent.fakes import OracleProvider
 from invoice_agent.limits import BudgetExceeded
-from invoice_agent.llm import RecordingMiss, RecordReplayProvider, RetryingProvider
+from invoice_agent.llm import (
+    ProviderUnavailable,
+    RecordingMiss,
+    RecordReplayProvider,
+    RetryingProvider,
+)
 from invoice_agent.models import CaseLabels, Dataset, ExceptionCase
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.policy_file import REPO_ROOT
@@ -300,6 +306,35 @@ def test_stopping_on_the_budget_and_resuming_does_not_repeat_cases(
     assert len(set(seen)) == 30  # no case ran twice
 
 
+def test_an_unavailable_provider_stops_the_run_without_saving_the_case(
+    tmp_path: Path, dataset: Dataset, dev_subset: list[ExceptionCase], engine: PolicyEngine
+) -> None:
+    oracle = OracleProvider(dataset)
+    seen: list[str] = []
+    shown: list[tuple[str, int, int]] = []
+
+    def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:
+        if len(seen) == 3:
+            raise ProviderUnavailable("TransientLLMError: transport error: ConnectError")
+        seen.append(case.case_id)
+        return run_agent(case, layer, oracle, CONFIG)
+
+    store = RunStore(tmp_path, "down")
+    progress = run_system(
+        dev_subset,
+        dataset.world,
+        engine,
+        runner,
+        store,
+        on_case=lambda run, done, total: shown.append((run.case_id, done, total)),
+    )
+    assert (progress.done, progress.remaining) == (3, 27)
+    assert progress.stopped is not None
+    assert "ConnectError" in progress.stopped
+    assert not store.has(dev_subset[3].case_id)  # the interrupted case is not graded
+    assert [(done, total) for _, done, total in shown] == [(1, 30), (2, 30), (3, 30)]
+
+
 def test_a_missing_recording_fails_the_run_instead_of_being_recorded(
     tmp_path: Path, dataset: Dataset, dev_subset: list[ExceptionCase], engine: PolicyEngine
 ) -> None:
@@ -384,3 +419,21 @@ def test_recordings_never_contain_secrets() -> None:
         text = path.read_text(encoding="utf-8")
         assert not any(re.search(p, text) for p in patterns), path.name
         json.loads(text.splitlines()[0])  # and every file is valid JSON lines
+
+
+def test_bootstrap_skips_undefined_draws_so_the_interval_stays_ordered() -> None:
+    # Only one of four cases has a prediction, so many resamples have no prediction at all.
+    predicted = [True, False, False, False]
+    correct = [True, False, False, False]
+
+    def precision(idx: list[int]) -> float:
+        shown = [i for i in idx if predicted[i]]
+        return sum(correct[i] for i in shown) / len(shown) if shown else float("nan")
+
+    estimate, low, high = bootstrap_stat(4, precision, seed=1, n_boot=500)
+    assert estimate == 1.0
+    assert low == low and high == high  # not NaN
+    assert low <= high
+
+    nothing = bootstrap_stat(3, lambda idx: float("nan"), seed=1, n_boot=50)
+    assert nothing[1] != nothing[1] and nothing[2] != nothing[2]

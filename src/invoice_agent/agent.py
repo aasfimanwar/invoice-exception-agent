@@ -22,7 +22,9 @@ from invoice_agent.llm import (
     LLMResponse,
     Message,
     Provider,
+    ProviderUnavailable,
     RecordingMiss,
+    TransientLLMError,
 )
 from invoice_agent.models import Action, ExceptionCase, ExceptionType, Frozen, Urgency
 from invoice_agent.tools import SPECS, MockToolLayer, ToolResult
@@ -271,6 +273,8 @@ def run_agent(
             reply: LLMResponse = provider.complete(request)
         except RecordingMiss:
             raise  # CI must fail on a missing recording, not record it as a failed case
+        except TransientLLMError as exc:
+            raise ProviderUnavailable(f"{type(exc).__name__}: {exc}") from exc
         except LLMError as exc:
             return finish("llm_error", forced=True, error=f"{type(exc).__name__}: {exc}")
         totals["llm"] += 1

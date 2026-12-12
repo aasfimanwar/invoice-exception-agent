@@ -41,6 +41,14 @@ class RecordingMiss(LLMError):
     pass
 
 
+class ProviderUnavailable(Exception):
+    """A transient provider failure survived every retry (network down, overloaded, rate limit).
+
+    Not an LLMError on purpose: it must not be caught and graded as a model failure. It stops
+    the run, which resumes later without repeating finished work (ADR-028).
+    """
+
+
 class Message(Frozen):
     role: Literal["user", "assistant"]
     content: str

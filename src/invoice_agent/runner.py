@@ -76,7 +76,11 @@ def build_provider(spec: RunSpec, dataset: Dataset) -> tuple[Provider, bool]:
 
 
 def execute(
-    spec: RunSpec, *, dataset: Dataset | None = None, engine: PolicyEngine | None = None
+    spec: RunSpec,
+    *,
+    dataset: Dataset | None = None,
+    engine: PolicyEngine | None = None,
+    on_case: Callable[[AgentRun, int, int], None] | None = None,
 ) -> dict[str, Any]:
     dataset = dataset if dataset is not None else load_dataset()
     engine = engine if engine is not None else PolicyEngine()
@@ -137,7 +141,9 @@ def execute(
             def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:
                 return run_agent(case, layer, provider, config)
 
-        progress: RunProgress = run_system(cases, dataset.world, engine, runner, store)
+        progress: RunProgress = run_system(
+            cases, dataset.world, engine, runner, store, on_case=on_case
+        )
     runs = store.load_all()
     result: dict[str, Any] = {"meta": meta, "progress": progress.model_dump(), "summary": None}
     if runs:

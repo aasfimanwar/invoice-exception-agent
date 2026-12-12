@@ -30,7 +30,9 @@ from invoice_agent.llm import (
     LLMResponse,
     Message,
     Provider,
+    ProviderUnavailable,
     RecordingMiss,
+    TransientLLMError,
 )
 from invoice_agent.models import Action, ExceptionType, Frozen, Urgency
 from invoice_agent.tools import ToolLayer, ToolResult
@@ -304,6 +306,9 @@ def _loop(role: RoleSpec, messages: list[Message], ctx: RoleContext) -> RoleResu
                 reply: LLMResponse = ctx.provider.complete(request)
             except RecordingMiss:
                 raise  # CI must fail on a missing recording, not record it as a failed case
+            except TransientLLMError as exc:
+                span.set_attribute("error", type(exc).__name__)
+                raise ProviderUnavailable(f"{type(exc).__name__}: {exc}") from exc
             except LLMError as exc:
                 span.set_attribute("error", type(exc).__name__)
                 return _fail("llm_error", f"{type(exc).__name__}: {exc}")

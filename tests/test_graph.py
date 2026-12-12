@@ -10,6 +10,7 @@ from invoice_agent.agent import AgentRun
 from invoice_agent.fakes import ScriptedProvider
 from invoice_agent.graph import run_multi_agent, sqlite_checkpointer
 from invoice_agent.limits import BudgetExceeded
+from invoice_agent.llm import ProviderUnavailable, TransientLLMError
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.roles import MultiConfig
 from invoice_agent.tools import MockToolLayer
@@ -259,3 +260,22 @@ def test_spans_cover_the_case_nodes_llm_calls_and_tools_without_payloads(
     assert case_span["attributes"]["status"] == "finished"
     assert len({s["trace_id"] for s in spans}) == 1
     assert "CASE:" not in text and "SYSTEM" not in text  # ids, counts and statuses only
+
+
+@pytest.mark.integration
+def test_a_network_failure_mid_case_stops_the_run_and_resumes_without_repeating_work(
+    engine: PolicyEngine, tmp_path: Path
+) -> None:
+    with sqlite_checkpointer(tmp_path / "graph.sqlite") as saver:
+        down = ScriptedProvider([TRIAGE, TransientLLMError("transport error: ConnectError")])
+        lay = layer(engine)
+        with pytest.raises(ProviderUnavailable):
+            run_multi_agent(lay.case, lay, down, CONFIG, checkpointer=saver)
+        assert roles(down) == ["triage", "investigator"]
+        back = ScriptedProvider([INVESTIGATE, REPORT, CORRECTION, verdict("accept")])
+        lay2 = layer(engine)
+        run = run_multi_agent(lay2.case, lay2, back, CONFIG, checkpointer=saver)
+    assert roles(back) == ["investigator", "investigator", "resolver", "supervisor"]
+    assert run.status == "finished"
+    assert not run.forced
+    assert run.calls_by_role["triage"] == 1  # triage was not asked again

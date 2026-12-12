@@ -15,6 +15,7 @@ from typing import Any
 
 from invoice_agent.agent import AgentRun
 from invoice_agent.limits import BudgetExceeded
+from invoice_agent.llm import ProviderUnavailable
 from invoice_agent.models import CaseLabels, ExceptionCase, Frozen, World
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.tools import MockToolLayer, Outbox, PolicyIndex
@@ -131,7 +132,14 @@ def bootstrap_stat(
     """Percentile bootstrap over cases. Returns (estimate, low, high). Deterministic for a seed."""
     rng = random.Random(seed)  # noqa: S311 - resampling, not security
     estimate = stat(list(range(n)))
-    draws = sorted(stat([rng.randrange(n) for _ in range(n)]) for _ in range(n_boot))
+    # A resample can leave a ratio undefined (for example no predicted escalations). Those draws
+    # are skipped; sorting NaN values would scramble the interval.
+    defined = [
+        d for d in (stat([rng.randrange(n) for _ in range(n)]) for _ in range(n_boot)) if d == d
+    ]
+    if not defined:
+        return estimate, float("nan"), float("nan")
+    draws = sorted(defined)
     return estimate, _percentile(draws, alpha / 2), _percentile(draws, 1 - alpha / 2)
 
 
@@ -265,8 +273,12 @@ def run_system(
     store: RunStore,
     *,
     index: PolicyIndex | None = None,
+    on_case: Callable[[AgentRun, int, int], None] | None = None,
 ) -> RunProgress:
-    """Run every case that has no saved result yet. Stops cleanly when the budget is used up."""
+    """Run every case that has no saved result yet.
+
+    Stops cleanly, without saving the case in progress, when the budget is used up or the
+    provider stays unavailable. Run it again later to resume."""
     index = index if index is not None else PolicyIndex(engine.policy)
     done = 0
     stopped: str | None = None
@@ -279,8 +291,13 @@ def run_system(
         except BudgetExceeded as exc:
             stopped = f"budget: {exc}"
             break
+        except ProviderUnavailable as exc:
+            stopped = f"provider unavailable after retries: {exc}"
+            break
         store.save(run)
         done += 1
+        if on_case is not None:
+            on_case(run, done, len(todo))
     return RunProgress(done=done, skipped=skipped, remaining=len(todo) - done, stopped=stopped)
 
 
@@ -329,6 +346,16 @@ _MEAN_LABELS = (
 )
 
 
+def _num(value: float, digits: int) -> str:
+    return "n/a" if value != value else f"{value:.{digits}f}"
+
+
+def _range(low: float, high: float, digits: int) -> str:
+    if low != low or high != high:
+        return "n/a"
+    return f"{low:.{digits}f} to {high:.{digits}f}"
+
+
 def render_report(meta: dict[str, Any], summary: dict[str, Any]) -> str:
     lines = [f"# Run {meta['run_id']}", ""]
     if meta.get("harness_only"):
@@ -349,10 +376,10 @@ def render_report(meta: dict[str, Any], summary: dict[str, Any]) -> str:
     ]
     for key, label in _ORDER:
         r = summary["rates"][key]
-        lines.append(f"| {label} | {r['value']:.3f} | {r['low']:.3f} to {r['high']:.3f} |")
+        lines.append(f"| {label} | {_num(r['value'], 3)} | {_range(r['low'], r['high'], 3)} |")
     for key, label in _MEAN_LABELS:
         m = summary["means"][key]
-        lines.append(f"| {label} | {m['value']:.1f} | {m['low']:.1f} to {m['high']:.1f} |")
+        lines.append(f"| {label} | {_num(m['value'], 1)} | {_range(m['low'], m['high'], 1)} |")
     cost = summary["cost_per_resolved_case"]
     cost_text = "n/a (no price recorded in config/prices.json)" if cost is None else f"{cost:.5f}"
     lines += [

@@ -81,6 +81,7 @@ def main() -> int:
             ("large_prompt_5k_tokens", SYSTEM_PROMPT, sample + "\n" + ("Context line. " * 1400)),
         )
         for name, system, user in tests:
+            text = ""
             try:
                 text = ask(provider, provider_name, model, system, user)
                 if name == "json_object":
@@ -90,6 +91,8 @@ def main() -> int:
                 checks[name] = "pass"
             except (LLMError, ValueError) as exc:
                 checks[name] = f"FAIL: {type(exc).__name__}: {str(exc)[:500]}"
+                if isinstance(exc, ValueError):  # the reply arrived but is not usable: show it
+                    checks[name] += f" | reply[{len(text)} chars]: {text[:300]!r}"
         print(f"\n{target}")
         for name, outcome in checks.items():
             print(f"  {name}: {outcome}")

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 
+from invoice_agent.agent import AgentRun
 from invoice_agent.runner import RunSpec, execute
 
 
@@ -48,7 +49,11 @@ def main() -> int:
         supervisor=not args.no_supervisor,
         max_revisions=args.max_revisions,
     )
-    result = execute(spec)
+
+    def show(run: AgentRun, done: int, total: int) -> None:
+        print(f"[{done}/{total}] {run.case_id} {run.status} llm_calls={run.llm_calls}", flush=True)
+
+    result = execute(spec, on_case=show)
     progress = result["progress"]
     print(
         f"done {progress['done']}, already saved {progress['skipped']}, "

@@ -17,7 +17,13 @@ from invoice_agent.agent import (
     run_agent,
 )
 from invoice_agent.fakes import ScriptedProvider
-from invoice_agent.llm import LLMResponse, PermanentLLMError, RecordingMiss
+from invoice_agent.llm import (
+    LLMResponse,
+    PermanentLLMError,
+    ProviderUnavailable,
+    RecordingMiss,
+    TransientLLMError,
+)
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.tools import SPECS, MockToolLayer
 from tests import factories as f
@@ -139,6 +145,15 @@ def test_provider_failure_becomes_a_flagged_escalation(engine: PolicyEngine) -> 
     assert out.status == "llm_error"
     assert out.forced
     assert "PermanentLLMError" in (out.error or "")
+
+
+def test_an_exhausted_transient_failure_stops_the_run_instead_of_grading_the_case(
+    engine: PolicyEngine,
+) -> None:
+    provider = ScriptedProvider([TransientLLMError("transport error: ConnectError")])
+    lay = layer(engine)
+    with pytest.raises(ProviderUnavailable, match="ConnectError"):
+        run_agent(lay.case, lay, provider, CONFIG)
 
 
 def test_a_missing_recording_is_never_swallowed(engine: PolicyEngine) -> None:

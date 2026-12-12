@@ -332,3 +332,13 @@ flowchart LR
 **Rejected:** the Langfuse SDK now (untestable here, and it adds a dependency before there is anything to look at); an in-memory checkpointer (no resume); Postgres (ADR-009).
 
 **Consequences:** A resumed node starts again from the beginning with a fresh tool layer, so its model calls repeat (free in record mode, which reuses recordings) and its read tools run again. A write that was executed but not yet saved would be repeated; the mock has an idempotency key, and a real system would rely on the same key. A changed setting under an old run id is not detected, so each setting gets a new run id. Adding Langfuse later means adding an exporter to the provider and a switch for `TRACE_EXPORT`; the graph does not change. This partly defers ADR-009.
+
+## ADR-028: A network failure stops the run; it is never graded as a model failure
+
+**Status:** accepted 2026-12-10
+
+**Context:** In the first multi-agent recording two cases ended as `llm_error` ("transport error: ConnectError") before any model reply, because the connection dropped for longer than the four retries. They were saved as finished cases and scored as forced escalations, which lowered the multi-agent numbers for a reason that has nothing to do with the system. Failed calls are not recorded, so replay also could not reproduce them.
+
+**Decision:** When a transient provider failure (network error, 429, 5xx) survives all retries, the agent loops raise `ProviderUnavailable`. It is not an `LLMError`, so nothing grades it. `run_system` stops the run like a budget stop and does not save the case in progress; running the same command again resumes (multi-agent cases resume from their checkpoint). Permanent errors (for example a 400) are still saved as `llm_error`, because they depend on the request. `run_eval.py` prints one line per finished case.
+
+**Consequences:** A run can stop several times before it finishes, and a report only ever contains cases that reached a model answer or a model-caused failure. The first two multi-agent results were discarded and re-run for this reason. After a failed replay, delete that run's folder before retrying, so it does not resume a half-finished case.

@@ -111,3 +111,8 @@ setting; a changed setting under an old run id is not detected.
 
 Phase 3 memory check: `uv run python scripts/measure_peak_memory.py -- uv run pytest -q`, then record
 the figure in RESULTS.md.
+
+If a run says "stopped early" (daily budget, or the provider stayed unavailable), run the same command
+again later: finished cases are not repeated. After a failed replay, delete that run's folder
+(`Remove-Item -Recurse runs\<run-id>`) before trying again. `scripts/check_recordings.py` checks
+that every case's first request is recorded; only a full replay proves the whole recording.

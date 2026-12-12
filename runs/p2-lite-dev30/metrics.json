@@ -62,7 +62,7 @@
     },
     "escalation_recall": {
       "high": 1.0,
-      "low": 0.5,
+      "low": 0.25,
       "value": 0.6666666666666666
     },
     "forced_by_guard": {

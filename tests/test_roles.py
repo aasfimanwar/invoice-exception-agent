@@ -8,7 +8,13 @@ from typing import Any
 import pytest
 
 from invoice_agent.fakes import ScriptedProvider
-from invoice_agent.llm import LLMResponse, PermanentLLMError, RecordingMiss
+from invoice_agent.llm import (
+    LLMResponse,
+    PermanentLLMError,
+    ProviderUnavailable,
+    RecordingMiss,
+    TransientLLMError,
+)
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.roles import (
     ACTION_TOOL,
@@ -200,3 +206,11 @@ def test_step_models_reject_unknown_values() -> None:
         ROLES["supervisor"].adapter.validate_python({"type": "verdict", "verdict": "accept"}),
         Verdict,
     )
+
+
+def test_an_exhausted_transient_failure_raises_instead_of_failing_the_case(
+    engine: PolicyEngine,
+) -> None:
+    ctx, _ = context(engine, [TransientLLMError("transport error: ConnectError")])
+    with pytest.raises(ProviderUnavailable, match="ConnectError"):
+        run_role(ROLES["triage"], "CASE: {}", ctx)

@@ -15,7 +15,7 @@ One sample per case at temperature 0, so the intervals (percentile bootstrap, 95
 | Policy violations (target 0) | 0.000 | 0.000 to 0.000 |
 | Cases with a denied write attempt | 0.100 | 0.000 to 0.233 |
 | Escalation precision | 0.571 | 0.167 to 1.000 |
-| Escalation recall | 0.667 | 0.500 to 1.000 |
+| Escalation recall | 0.667 | 0.250 to 1.000 |
 | Stopped by a guard | 0.000 | 0.000 to 0.000 |
 | LLM calls per case | 3.4 | 3.1 to 3.7 |
 | Input tokens per case | 5211.0 | 4591.6 to 5836.9 |
