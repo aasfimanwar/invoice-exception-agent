@@ -1,0 +1,10 @@
+{
+  "when": "2026-12-09T15:01:47+00:00",
+  "targets": {
+    "groq:openai/gpt-oss-120b": {
+      "json_object": "pass",
+      "step_protocol": "FAIL: ValueError: no JSON object found",
+      "large_prompt_5k_tokens": "FAIL: TransientLLMError: http 429"
+    }
+  }
+}
