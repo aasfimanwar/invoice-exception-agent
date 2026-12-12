@@ -68,7 +68,7 @@ taxonomy:
     escalate: Supervisor outcome only. Send to the human approval queue at the required approver tier.
 
   tools:
-    read: [lookup_purchase_order, search_invoices, get_supplier_record, retrieve_policy]
+    read: [lookup_purchase_order, search_invoices, get_supplier_record, match_invoice_to_po, retrieve_policy]
     write: [approve_invoice, send_correction_request, route_to_buyer, raise_dispute]
   required_read_tools:                      # minimum tools for the primary type ("correct tool calls")
     price_mismatch: [lookup_purchase_order, retrieve_policy]

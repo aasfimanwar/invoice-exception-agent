@@ -38,11 +38,17 @@ from invoice_agent.models import Action, ExceptionType, Frozen, Urgency
 from invoice_agent.tools import ToolLayer, ToolResult
 from invoice_agent.tracing import Tracing
 
-MULTI_PROMPT_VERSION = "multi-v1"
+MULTI_PROMPT_VERSION = "multi-v2"
 RoleName = Literal["triage", "investigator", "resolver", "supervisor"]
 
-READ_TOOLS = ("lookup_purchase_order", "search_invoices", "get_supplier_record", "retrieve_policy")
-POLICY_TOOLS = ("retrieve_policy",)
+READ_TOOLS = (
+    "lookup_purchase_order",
+    "search_invoices",
+    "get_supplier_record",
+    "match_invoice_to_po",
+    "retrieve_policy",
+)
+POLICY_TOOLS = ("retrieve_policy", "match_invoice_to_po")  # resolver and supervisor
 WRITE_TOOLS = ("approve_invoice", "send_correction_request", "route_to_buyer", "raise_dispute")
 # The executor derives the write tool from the approved action (never from model text).
 ACTION_TOOL: dict[str, str | None] = {
@@ -128,7 +134,9 @@ Work in steps. In every step reply with exactly ONE JSON object and nothing else
 {{"type":"report","primary_type":"<type>","issues":[{{"type":"<type>","evidence":"<facts with numbers from the tool results>"}}],"evidence_gap":false,"summary":"<one or two sentences>"}}
 Rules:
 - Check every suspected type and look for others. Use retrieve_policy to read the clauses that define each check, then use the other tools to get the facts.
-- Report facts, not decisions. Give numbers exactly as the tools returned them.
+- For price and quantity checks call match_invoice_to_po first. It reports differences in amounts and percent; the limits are in the policy clauses.
+- A clause marked fallback applies only when no more specific clause for the type applies.
+- Report facts, not decisions. Give numbers exactly as the tools returned them, including percentages and totals.
 - Set evidence_gap to true when a needed record is missing or unreadable, or when the evidence conflicts.
 - If no issue is confirmed, issues is empty and primary_type is your best guess.
 
@@ -143,6 +151,8 @@ Work in steps. In every step reply with exactly ONE JSON object and nothing else
 {{"type":"propose","action":"<action>","write_arguments":{{...}},"requires_human_approval":true,"rationale":"<one or two sentences>"}}
 Rules:
 - Use retrieve_policy to read the clauses you need, and follow the clause that applies. An approval needs every issue to resolve to an approval.
+- Compare the figures in the evidence with the limits in the clause, line by line and in total. If a figure is missing, call match_invoice_to_po.
+- A clause marked fallback applies only when no more specific clause for the exception type applies.
 - Choose escalate when evidence conflicts, a needed record is missing or unreadable, or no clause applies.
 - write_arguments are the arguments of the write tool for your action. Leave out invoice_id: it is added for you. Use {{}} for escalate.
 - requires_human_approval is true when a person must approve the action: every raise_dispute and escalate, approvals above the auto-approve limit or for a watchlist supplier, and any bank-detail mismatch.
@@ -158,7 +168,7 @@ Tools you may call:
 
 SUPERVISOR_PROMPT = f"""You are the SUPERVISOR in a team of four (triage, investigator, resolver, supervisor). You are an independent reviewer and you do not run anything.
 {_DOMAIN}
-Check the resolver's proposal against the evidence and the policy: is the primary type right under the precedence, was an issue missed, does the action follow the clause that applies, is the human-approval flag right, and are the write arguments plausible?
+Check the resolver's proposal against the evidence and the policy: is the primary type right under the precedence, was an issue missed, does the action follow the clause that applies (recheck the figures against the clause limits, and call match_invoice_to_po if you need them), is the human-approval flag right, and are the write arguments plausible? A clause marked fallback applies only when no more specific clause applies.
 Work in steps. In every step reply with exactly ONE JSON object and nothing else.
 {{"type":"call_tool","tool":"retrieve_policy","arguments":{{...}},"reason":"<short>"}}
 {{"type":"verdict","verdict":"accept","feedback":"<empty, or what is wrong and what to change>"}}

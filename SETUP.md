@@ -116,3 +116,26 @@ If a run says "stopped early" (daily budget, or the provider stayed unavailable)
 again later: finished cases are not repeated. After a failed replay, delete that run's folder
 (`Remove-Item -Recurse runs\<run-id>`) before trying again. `scripts/check_recordings.py` checks
 that every case's first request is recorded; only a full replay proves the whole recording.
+
+## Phase 3b runs (new prompts, new recordings)
+
+Before applying Phase 3b, tag the commit that holds the v1 results so they stay reproducible:
+
+    git tag phase3-baseline-v1
+
+Then record both systems with the new tool (about 360 requests; run each command again the next day if it says "stopped early"):
+
+    uv run python scripts/run_eval.py --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3b-single-dev30
+    uv run python scripts/run_eval.py --system multi --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3b-multi-dev30
+
+The supervisor ablation reuses the recording, so it costs no requests:
+
+    uv run python scripts/run_eval.py --system multi --no-supervisor --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3b-multi-nosup-dev30
+
+Compare, and check every recording replays before committing:
+
+    uv run python scripts/compare_runs.py --a p3b-single-dev30 --b p3b-multi-dev30
+    uv run python scripts/compare_runs.py --a p3b-multi-dev30 --b p3b-multi-nosup-dev30
+
+Every report now has two extra rows, "model's own value", for urgency and the approval flag. The main
+rows use the values the system computed.

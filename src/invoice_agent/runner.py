@@ -30,6 +30,7 @@ from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.policy_file import REPO_ROOT
 from invoice_agent.providers import load_env_file, make_provider
 from invoice_agent.roles import MULTI_PROMPT_VERSION, MultiConfig
+from invoice_agent.rules import EngineRules
 from invoice_agent.tools import MockToolLayer
 from invoice_agent.tracing import file_tracing
 
@@ -53,6 +54,7 @@ class RunSpec:
     system: Literal["single", "multi"] = "single"
     supervisor: bool = True  # multi only: the verifier switch for the Phase 6 ablation
     max_revisions: int = 1
+    derive_fields: bool = True  # urgency and approval flag computed in code (ADR-029)
     runs_root: Path = REPO_ROOT / "runs"
     recordings_dir: Path = REPO_ROOT / "recordings"
     usage_log: Path = REPO_ROOT / "runs" / "usage.jsonl"
@@ -106,6 +108,7 @@ def execute(
         "mode": spec.mode,
         "prompt_version": MULTI_PROMPT_VERSION if multi else PROMPT_VERSION,
         "harness_only": harness_only,
+        "derive_fields": spec.derive_fields,
         "dataset_sha256": manifest["sha256"],
         "cases_requested": len(cases),
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -114,6 +117,7 @@ def execute(
         meta["supervisor"] = spec.supervisor
         meta["max_revisions"] = spec.max_revisions
     store.write_config(meta)
+    rules = EngineRules(engine, dataset.world) if spec.derive_fields else None
     with ExitStack() as stack:
         runner: Callable[[ExceptionCase, MockToolLayer], AgentRun]
         if multi:
@@ -130,7 +134,13 @@ def execute(
 
             def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:
                 return run_multi_agent(
-                    case, layer, provider, multi_config, checkpointer=saver, tracing=tracing
+                    case,
+                    layer,
+                    provider,
+                    multi_config,
+                    checkpointer=saver,
+                    tracing=tracing,
+                    rules=rules,
                 )
 
         else:
@@ -139,7 +149,7 @@ def execute(
             )
 
             def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:
-                return run_agent(case, layer, provider, config)
+                return run_agent(case, layer, provider, config, rules=rules)
 
         progress: RunProgress = run_system(
             cases, dataset.world, engine, runner, store, on_case=on_case

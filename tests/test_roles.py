@@ -144,9 +144,9 @@ def test_a_role_cannot_use_a_tool_it_was_not_given(engine: PolicyEngine) -> None
     assert len(blocked) == 1
 
 
-def test_resolver_and_supervisor_only_have_the_policy_tool() -> None:
-    assert ROLES["resolver"].tools == ("retrieve_policy",)
-    assert ROLES["supervisor"].tools == ("retrieve_policy",)
+def test_resolver_and_supervisor_cannot_gather_evidence_or_write() -> None:
+    assert ROLES["resolver"].tools == ("retrieve_policy", "match_invoice_to_po")
+    assert ROLES["supervisor"].tools == ("retrieve_policy", "match_invoice_to_po")
     assert not ROLES["triage"].tools
 
 

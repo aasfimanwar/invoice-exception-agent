@@ -99,6 +99,8 @@ def build_comparison(
         ("Primary type correct", "type_correct"),
         ("Urgency correct", "urgency_correct"),
         ("Human-approval flag correct", "human_correct"),
+        ("Urgency correct, model's own value", "urgency_model_correct"),
+        ("Human-approval flag correct, model's own value", "human_model_correct"),
         ("Required tools called", "tools_correct"),
         ("Write took effect", "effect_consistent"),
     ):

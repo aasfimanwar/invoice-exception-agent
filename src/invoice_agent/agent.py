@@ -1,4 +1,4 @@
-"""Single-agent baseline (Phase 2, ADR-022): one model, eight tools, one JSON object per step.
+"""Single-agent baseline (Phase 2, ADR-022): one model, nine tools, one JSON object per step.
 
 The reply format is the same for every provider (no native function calling), so recordings and
 comparisons are uniform. Guards: step limit, input-token budget per case, a loop guard, one repair
@@ -12,7 +12,7 @@ import json
 import re
 import time
 from collections.abc import Callable, Sequence
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import Field, TypeAdapter, ValidationError
 
@@ -29,7 +29,7 @@ from invoice_agent.llm import (
 from invoice_agent.models import Action, ExceptionCase, ExceptionType, Frozen, Urgency
 from invoice_agent.tools import SPECS, MockToolLayer, ToolResult
 
-PROMPT_VERSION = "single-v1"
+PROMPT_VERSION = "single-v2"
 Status = Literal[
     "finished", "protocol_error", "llm_error", "step_limit", "token_limit", "loop_detected"
 ]
@@ -95,6 +95,8 @@ action is one of: approve_within_tolerance, request_correction, route_to_buyer, 
 
 Rules:
 - Gather evidence with the read tools, and use retrieve_policy to read the clauses you need. Follow the clause that applies. An approval needs every issue to resolve to an approval.
+- Use match_invoice_to_po for price and quantity checks. It reports the differences in amounts and percent; you compare them with the limits in the policy clause.
+- A clause marked fallback applies only when no more specific clause for the exception type applies.
 - Choose escalate when evidence conflicts, a needed record is missing or unreadable, or no clause applies.
 - Carry out your action with the matching write tool before you finish (escalate needs no write tool). A write tool can answer denied or pending_approval: accept that answer and finish.
 - requires_human_approval is true when a person must approve the action: every raise_dispute and escalate, approvals above the auto-approve limit or for a watchlist supplier, and any bank-detail mismatch.
@@ -167,11 +169,35 @@ class AgentDecision(Frozen):
     rationale: str = ""
 
 
+class DecisionRules(Protocol):
+    """Fields the system computes itself instead of trusting the model (ADR-029)."""
+
+    def urgency(self, case: ExceptionCase) -> Urgency: ...
+
+    def requires_human_approval(self, action: Action, case: ExceptionCase) -> bool: ...
+
+
+def apply_rules(
+    rules: DecisionRules | None, case: ExceptionCase, decision: AgentDecision
+) -> tuple[AgentDecision, AgentDecision | None]:
+    """Return (final decision, the model's own decision). Without rules they are the same."""
+    if rules is None:
+        return decision, None
+    final = decision.model_copy(
+        update={
+            "urgency": rules.urgency(case),
+            "requires_human_approval": rules.requires_human_approval(decision.action, case),
+        }
+    )
+    return final, decision
+
+
 class AgentRun(Frozen):
     case_id: str
     system: str = "single"
     status: Status
     decision: AgentDecision | None = None
+    model_decision: AgentDecision | None = None  # the model's own values, when rules replaced some
     forced: bool = False
     tool_calls: tuple[ToolCallRecord, ...] = ()
     llm_calls: int = 0
@@ -226,6 +252,7 @@ def run_agent(
     config: AgentConfig,
     *,
     sleep: Callable[[float], None] = time.sleep,
+    rules: DecisionRules | None = None,
 ) -> AgentRun:
     messages: list[Message] = [Message(role="user", content=case_message(case))]
     calls: list[ToolCallRecord] = []
@@ -238,6 +265,7 @@ def run_agent(
         status: Status,
         decision: AgentDecision | None = None,
         *,
+        model_decision: AgentDecision | None = None,
         forced: bool = False,
         error: str | None = None,
     ) -> AgentRun:
@@ -245,6 +273,7 @@ def run_agent(
             case_id=case.case_id,
             status=status,
             decision=decision,
+            model_decision=model_decision,
             forced=forced,
             tool_calls=tuple(calls),
             llm_calls=totals["llm"],
@@ -307,7 +336,8 @@ def run_agent(
                 requires_human_approval=step.requires_human_approval,
                 rationale=step.rationale,
             )
-            return finish("finished", decision)
+            final, model_decision = apply_rules(rules, case, decision)
+            return finish("finished", final, model_decision=model_decision)
 
         key = json.dumps([step.tool, step.arguments], sort_keys=True)
         seen[key] = seen.get(key, 0) + 1

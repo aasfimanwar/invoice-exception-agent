@@ -638,6 +638,20 @@ class PolicyEngine:
             return "normal"
         return "low"
 
+    def requires_human_approval(self, action: Action, case: ExceptionCase, world: World) -> bool:
+        """Whether a person must approve this action for this case (the same rule as `resolve`).
+
+        It depends on the action the agent chose: every dispute and escalation needs a person,
+        an approval needs one above the auto-approve limit or for a watchlist supplier, and a
+        bank-detail mismatch needs one whatever the action.
+        """
+        ctx = self.context(case, world)
+        if _bank_mismatch(ctx):
+            return True
+        if action in ("raise_dispute", "escalate"):
+            return True
+        return action == "approve_within_tolerance" and (_above_limit(ctx) or _on_watchlist(ctx))
+
     def approver_tier(self, gross: Decimal) -> str:
         for tier, ceiling in self.params.approver_tiers:
             if ceiling is None or gross <= ceiling:

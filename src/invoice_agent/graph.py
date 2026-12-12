@@ -21,7 +21,14 @@ from typing import Any, TypedDict
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
-from invoice_agent.agent import AgentDecision, AgentRun, ToolCallRecord, case_message
+from invoice_agent.agent import (
+    AgentDecision,
+    AgentRun,
+    DecisionRules,
+    ToolCallRecord,
+    apply_rules,
+    case_message,
+)
 from invoice_agent.llm import Message, Provider
 from invoice_agent.models import ExceptionCase
 from invoice_agent.roles import (
@@ -56,6 +63,7 @@ class GraphState(TypedDict, total=False):
     revisions: int
     next: str
     decision: dict[str, Any] | None
+    model_decision: dict[str, Any] | None
     tool_calls: list[dict[str, Any]]
     transcript: list[dict[str, str]]
     usage: dict[str, Any]
@@ -76,6 +84,7 @@ def initial_state(case: ExceptionCase) -> GraphState:
         revisions=0,
         next="",
         decision=None,
+        model_decision=None,
         tool_calls=[],
         transcript=[],
         usage=Usage().to_dict(),
@@ -103,7 +112,9 @@ class _Nodes:
         config: MultiConfig,
         tracing: Tracing,
         sleep: Callable[[float], None],
+        rules: DecisionRules | None = None,
     ) -> None:
+        self.rules = rules
         self.case = case
         self.layer = layer
         self.provider = provider
@@ -246,7 +257,12 @@ class _Nodes:
             requires_human_approval=proposal["requires_human_approval"],
             rationale=str(proposal.get("rationale", "")),
         )
-        return GraphState(status="finished", decision=_dump(decision))
+        final, model_decision = apply_rules(self.rules, self.case, decision)
+        return GraphState(
+            status="finished",
+            decision=_dump(final),
+            model_decision=None if model_decision is None else _dump(model_decision),
+        )
 
 
 def _ok(next_node: str) -> Callable[[GraphState], str]:
@@ -303,11 +319,12 @@ def run_multi_agent(
     checkpointer: SqliteSaver | None = None,
     tracing: Tracing | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    rules: DecisionRules | None = None,
 ) -> AgentRun:
     """Run one case through the graph. A missing recording or an exhausted budget raises and
     leaves the checkpoint at the last finished node, so the next call resumes from there."""
     tracing = tracing if tracing is not None else null_tracing()
-    graph = build_graph(_Nodes(case, layer, provider, config, tracing, sleep), checkpointer)
+    graph = build_graph(_Nodes(case, layer, provider, config, tracing, sleep, rules), checkpointer)
     thread: Any = {"configurable": {"thread_id": case.case_id}}
     with tracing.tracer.start_as_current_span("case") as span:
         span.set_attribute("case_id", case.case_id)
@@ -329,11 +346,13 @@ def run_multi_agent(
 def to_run(case: ExceptionCase, state: dict[str, Any]) -> AgentRun:
     usage = Usage.from_dict(state.get("usage", {}))
     decision = state.get("decision")
+    model_decision = state.get("model_decision")
     return AgentRun(
         case_id=case.case_id,
         system="multi",
         status=state["status"],
         decision=AgentDecision.model_validate(decision) if decision else None,
+        model_decision=AgentDecision.model_validate(model_decision) if model_decision else None,
         forced=bool(state.get("forced", False)),
         tool_calls=tuple(ToolCallRecord.model_validate(c) for c in state.get("tool_calls", [])),
         llm_calls=usage.llm,

@@ -25,7 +25,7 @@ def spec(tmp_path: Path, provider: str, **kw: object) -> RunSpec:
 def test_oracle_run_is_graded_flagged_and_leaves_checkpoint_and_traces(tmp_path: Path) -> None:
     result = execute(spec(tmp_path, "fake-oracle", limit=6))
     assert result["meta"]["system"] == "multi"
-    assert result["meta"]["prompt_version"] == "multi-v1"
+    assert result["meta"]["prompt_version"] == "multi-v2"
     assert result["meta"]["harness_only"] is True
     assert result["meta"]["supervisor"] is True
     rates = result["summary"]["rates"]

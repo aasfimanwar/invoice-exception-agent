@@ -342,3 +342,31 @@ flowchart LR
 **Decision:** When a transient provider failure (network error, 429, 5xx) survives all retries, the agent loops raise `ProviderUnavailable`. It is not an `LLMError`, so nothing grades it. `run_system` stops the run like a budget stop and does not save the case in progress; running the same command again resumes (multi-agent cases resume from their checkpoint). Permanent errors (for example a 400) are still saved as `llm_error`, because they depend on the request. `run_eval.py` prints one line per finished case.
 
 **Consequences:** A run can stop several times before it finishes, and a report only ever contains cases that reached a model answer or a model-caused failure. The first two multi-agent results were discarded and re-run for this reason. After a failed replay, delete that run's folder before retrying, so it does not resume a half-finished case.
+
+## ADR-029: Phase 3b: a figures-only match tool, clause ordering, and fields set in code
+
+**Status:** accepted 2026-12-10 (approved by the owner after the first single against multi-agent comparison)
+
+**Context:** The first comparison (p2 against p3, 30 dev cases) and a transcript of C-0063 showed three avoidable failures. (1) The agent had to work out price differences in percent itself, and a small model got it wrong: it called a 0.44% difference "over the 2% tolerance". (2) A search for "price mismatch tolerance" ranked the catch-all clause PM-6 ("any other difference: request correction") above the specific clause PM-2, and both systems failed PM-2 in both cases. (3) Urgency is date arithmetic and the approval flag follows from the action, the amount and the supplier, yet the models got urgency right in 63-73% of cases and the flag in 43-73%.
+
+**Decision:**
+- New read tool `match_invoice_to_po`: per-line price and quantity differences (amount and percent), received quantities, days after the promised date and totals, for the invoice's own PO or any PO id. It reports figures only, never a verdict: no tolerance, no "within", no action. A test checks that the output has no booleans and no verdict words, and agrees with the policy engine's own figures on every case.
+- `retrieve_policy` marks clauses with no conditions as `fallback` and lists them after the specific clauses in each result. The policy text is unchanged.
+- Urgency and the human-approval flag are computed by the policy engine from the case and the chosen action (`PolicyEngine.requires_human_approval` uses the rule `resolve` uses for the labels; a test checks it reproduces every label given the right action). The model's own values are kept in `model_decision` and graded as separate rows ("model's own value"), so the report shows both. `--model-fields` switches the computation off.
+- Prompts: `single-v2` and `multi-v2` mention the tool and the fallback rule. The resolver and supervisor may call the match tool; the supervisor can now recheck figures instead of only re-reading the resolver's answer.
+
+**Not changed:** the policy, the labels, the gate, the required tools per type (so "required tools called" keeps its meaning), the grading of the action and of task success.
+
+**Rejected:** a tool that returns whether a difference is within tolerance, or exposes the policy engine (the agent would no longer be tested); editing the PM-6 clause text (that changes the policy under test); keeping urgency and the flag with the model (they were measuring arithmetic).
+
+**Consequences:** Results from `single-v1` and `multi-v1` (runs p2, p3, ADR-028) remain valid under their prompts and are not comparable with v2 on arithmetic: v2 results must be labelled as measured with the figures tool. All v2 runs are new recordings (about 360 requests, two days of the free-tier budget). Because task success does not include urgency or the flag, this change can only raise success through better actions; the secondary rows will rise mostly because they are computed. Whether the tool and the ordering help the action is measured, not assumed.
+
+## ADR-030: The rate limiter counts calls made just before the run started
+
+**Status:** accepted 2026-12-10
+
+**Context:** The limiter kept its 60-second window in memory only. Two runs started back to back each began with an empty window, the provider counted both, and the second run got an HTTP 429 that survived its retries and stopped it after one case.
+
+**Decision:** When a run starts, the limiter is seeded with this model's calls from the usage log in the last 60 seconds (their ages and token counts), so it waits as if the earlier run were still going.
+
+**Consequences:** Back-to-back runs pace themselves. Runs on a different machine or key are still invisible to the log.

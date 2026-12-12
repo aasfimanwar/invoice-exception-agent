@@ -1,6 +1,6 @@
 """Mock tool layer (ADR-007, ADR-019). All data is synthetic.
 
-Four read tools and four write tools, each a typed input model with a JSON schema that is
+Five read tools and four write tools, each a typed input model with a JSON schema that is
 compatible with MCP tool definitions. Every write passes a deterministic policy gate in code
 (G-1 to G-7): denied, needs a human, or allowed. Writes are idempotent, outbound messages come from
 fixed templates (supplier text is data, never copied out), and every call is audited.
@@ -53,6 +53,12 @@ class SearchInvoicesIn(_In):
     gross_amount: str | None = Field(default=None, description="Gross total as a decimal string.")
     date_from: date | None = None
     date_to: date | None = None
+
+
+class MatchInvoiceToPoIn(_In):
+    po_id: str | None = Field(
+        default=None, description="Compare with this PO instead of the invoice's own PO reference."
+    )
 
 
 class GetSupplierRecordIn(_In):
@@ -147,6 +153,14 @@ SPECS: tuple[ToolSpec, ...] = (
         "Get a supplier master record by id, or find records with a similar name.",
         "read",
         GetSupplierRecordIn,
+    ),
+    ToolSpec(
+        "match_invoice_to_po",
+        "Compare this case's invoice lines with a purchase order: price and quantity differences "
+        "in amounts and percent, received quantities and totals. It reports figures only; you "
+        "apply the policy limits.",
+        "read",
+        MatchInvoiceToPoIn,
     ),
     ToolSpec(
         "retrieve_policy",
@@ -271,6 +285,8 @@ class PolicyIndex:
                 }
                 if "ambiguity" in rule:
                     payload["ambiguity"] = rule["ambiguity"]
+                if not rule["when"]:
+                    payload["fallback"] = True  # applies only when no other clause does
                 self._payloads[rule["id"]] = payload
                 words = [rule["id"], exc_type.replace("_", " "), rule["text"]]
                 words += [rule["action"].replace("_", " "), *applies]
@@ -288,10 +304,13 @@ class PolicyIndex:
         self._index = BM25Index(docs)
 
     def search(self, query: str, k: int) -> list[dict[str, Any]]:
-        return [
+        found = [
             {**self._payloads[hit.doc_id], "score": hit.score}
             for hit in self._index.search(query, k)
         ]
+        # A catch-all clause ("any other difference ...") matches almost any query, so it often
+        # ranks first. Show it last: it is the answer only when nothing more specific applies.
+        return [h for h in found if not h.get("fallback")] + [h for h in found if h.get("fallback")]
 
 
 # --------------------------------------------------------------------------- templates (G-5)
@@ -323,6 +342,10 @@ def _money(value: Decimal) -> str:
     return str(value)
 
 
+def _pct(value: Decimal) -> str:
+    return f"{value:.2f}"
+
+
 class MockToolLayer:
     """Tools bound to one case and one world."""
 
@@ -350,6 +373,7 @@ class MockToolLayer:
             "lookup_purchase_order": self._lookup_purchase_order,
             "search_invoices": self._search_invoices,
             "get_supplier_record": self._get_supplier_record,
+            "match_invoice_to_po": self._match_invoice_to_po,
             "retrieve_policy": self._retrieve_policy,
             "approve_invoice": self._approve,
             "send_correction_request": self._send_correction,
@@ -454,6 +478,73 @@ class MockToolLayer:
                 for c in self.world.change_orders
                 if c.po_id == po.po_id
             ],
+        }
+
+    def _match_invoice_to_po(self, args: MatchInvoiceToPoIn) -> dict[str, Any]:
+        """Figures only (ADR-029): differences, percentages and totals, never a verdict."""
+        inv = self.case.invoice
+        po_id = args.po_id if args.po_id is not None else inv.po_reference
+        if po_id is None:
+            return {"found": False, "reason": "no PO reference on the invoice; pass po_id"}
+        po = self.world.purchase_orders.get(po_id)
+        if po is None:
+            return {"found": False, "po_id": po_id}
+        lines: list[dict[str, Any]] = []
+        not_on_po: list[int] = []
+        price_total = over_total = at_po_prices = Decimal(0)
+        for line in inv.lines:
+            po_line = po.line(line.line_no)
+            if po_line is None:
+                not_on_po.append(line.line_no)
+                continue
+            unit_diff = line.unit_price - po_line.unit_price
+            value_diff = abs(unit_diff) * line.quantity
+            pct = abs(unit_diff) / po_line.unit_price * 100 if po_line.unit_price else None
+            received = po.received_qty(line.line_no)
+            over = max(line.quantity - received, 0)
+            over_pct = Decimal(over) / Decimal(received) * 100 if received > 0 else None
+            over_value = Decimal(over) * line.unit_price
+            price_total += value_diff
+            over_total += over_value
+            at_po_prices += po_line.unit_price * line.quantity
+            lines.append(
+                {
+                    "line_no": line.line_no,
+                    "sku": line.sku,
+                    "invoice_qty": line.quantity,
+                    "po_ordered_qty": po_line.ordered_qty,
+                    "received_qty": received,
+                    "receipts": len(po.receipts_for(line.line_no)),
+                    "invoice_unit_price": _money(line.unit_price),
+                    "po_unit_price": _money(po_line.unit_price),
+                    "unit_price_difference": _money(unit_diff),
+                    "unit_price_difference_pct_of_po_price": None if pct is None else _pct(pct),
+                    "price_difference_value": _money(value_diff),
+                    "qty_over_received": over,
+                    "qty_over_received_pct_of_received": None
+                    if over_pct is None
+                    else _pct(over_pct),
+                    "qty_over_received_value": _money(over_value),
+                }
+            )
+        return {
+            "found": True,
+            "po_id": po.po_id,
+            "po_status": po.status,
+            "po_supplier_id": po.supplier_id,
+            "invoice_supplier_id": inv.supplier_id,
+            "promised_date": po.promised_date.isoformat(),
+            "case_date": self.case.case_date.isoformat(),
+            "days_after_promised_date": (self.case.case_date - po.promised_date).days,
+            "lines": lines,
+            "invoice_lines_not_on_po": not_on_po,
+            "totals": {
+                "invoice_net": _money(inv.net_total),
+                "invoice_gross": _money(inv.gross_total),
+                "invoice_net_at_po_prices": _money(at_po_prices),
+                "price_difference_value": _money(price_total),
+                "qty_over_received_value": _money(over_total),
+            },
         }
 
     def _lookup_purchase_order(self, args: LookupPurchaseOrderIn) -> dict[str, Any]:

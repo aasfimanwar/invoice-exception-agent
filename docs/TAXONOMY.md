@@ -70,7 +70,7 @@ label_source               # generator | hand
 
 ## 7. Tool layer (typed interface, MCP-compatible JSON schemas, ADR-007)
 
-Read tools: `lookup_purchase_order`, `search_invoices`, `get_supplier_record`, `retrieve_policy`.
+Read tools: `lookup_purchase_order`, `search_invoices`, `get_supplier_record`, `match_invoice_to_po` (figures only: price and quantity differences, no verdicts; ADR-029), `retrieve_policy`.
 Write tools (always behind the policy gate): `approve_invoice`, `send_correction_request`, `route_to_buyer`, `raise_dispute`.
 
 Required read tools per type, used for the "correct tool calls" metric:

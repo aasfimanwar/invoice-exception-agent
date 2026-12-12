@@ -35,6 +35,11 @@ def main() -> int:
         "--no-supervisor", action="store_true", help="multi only: skip the supervisor review"
     )
     parser.add_argument("--max-revisions", type=int, default=1, help="multi only")
+    parser.add_argument(
+        "--model-fields",
+        action="store_true",
+        help="use the model's own urgency and approval flag instead of computing them in code",
+    )
     args = parser.parse_args()
     spec = RunSpec(
         run_id=args.run_id,
@@ -48,6 +53,7 @@ def main() -> int:
         system=args.system,
         supervisor=not args.no_supervisor,
         max_revisions=args.max_revisions,
+        derive_fields=not args.model_fields,
     )
 
     def show(run: AgentRun, done: int, total: int) -> None:
