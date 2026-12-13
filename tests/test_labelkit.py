@@ -158,3 +158,16 @@ def test_peak_memory_tool_sees_a_large_allocation() -> None:
     assert exit_code == 0
     assert peak >= 70 * 1024 * 1024
     assert seconds >= 0.5
+
+
+def test_peak_memory_tool_survives_a_process_that_has_just_exited() -> None:
+    import psutil
+
+    from invoice_agent.peakmem import tree_rss
+
+    done = psutil.Popen([sys.executable, "-c", "pass"])
+    done.wait()
+    assert tree_rss(done) == 0  # used to raise NoSuchProcess
+    for _ in range(5):  # very short commands used to fail at random
+        _, _, exit_code = measure([sys.executable, "-c", "pass"], interval=0.001)
+        assert exit_code == 0
