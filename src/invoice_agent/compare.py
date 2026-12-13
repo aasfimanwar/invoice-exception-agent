@@ -102,6 +102,7 @@ def build_comparison(
         ("Urgency correct, model's own value", "urgency_model_correct"),
         ("Human-approval flag correct, model's own value", "human_model_correct"),
         ("Required tools called", "tools_correct"),
+        ("Required evidence gathered", "evidence_correct"),
         ("Write took effect", "effect_consistent"),
     ):
         lines.append(_delta(label, flags(attr, ga), flags(attr, gb)))

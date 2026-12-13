@@ -380,3 +380,13 @@ flowchart LR
 **Decision:** The repair message for the single agent and for every role now names the field, the allowed values and the value the model gave, for example "propose.action: Input should be 'approve_within_tolerance', ... (you wrote 'approve_invoice')". It is limited to three errors and 500 characters. One repair turn per role, and the forced status when it fails, are unchanged. The role prompts are not changed.
 
 **Consequences:** Requests that follow a failed first reply change, so cases that needed a repair are recorded again; nothing else is. The protocol-error rate in the v2 runs is now an honest measure of replies that stay invalid after being told why. If it stays above zero, the next step is to clarify the prompt (an action is never a tool name), not to accept tool names silently.
+
+## ADR-032: An evidence row next to "required tools called"
+
+**Status:** accepted 2026-12-12
+
+**Context:** After Phase 3b the "required tools called" rate fell from 0.667 to 0.367 for the single agent and from 0.857 to 0.393 for the multi-agent system without the supervisor. 21 of the 30 dev cases require `lookup_purchase_order`, and the agents now get the PO figures from `match_invoice_to_po` instead. The metric was defined before that tool existed, so it counts correct behaviour as a miss.
+
+**Decision:** The strict row keeps its meaning, so every earlier run stays comparable. A second row, "Required evidence gathered", counts a `match_invoice_to_po` call as a `lookup_purchase_order` call (`TOOL_SUBSTITUTES`). The two rows are identical for runs without the match tool. Neither row is part of task success. This was decided after seeing the v2 results; the row is added, nothing is replaced, and both are reported.
+
+**Consequences:** Read the strict row as "did the agent call the tool the label names" and the evidence row as "did it obtain the evidence". A further substitution would need its own ADR.

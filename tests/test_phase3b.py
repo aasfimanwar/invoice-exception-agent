@@ -286,6 +286,41 @@ def test_grading_scores_the_final_and_the_models_own_fields_separately(dataset: 
     assert plain.urgency_correct == plain.urgency_model_correct is False
 
 
+def test_a_po_match_counts_as_the_required_po_lookup_only_in_the_evidence_metric(
+    dataset: Dataset,
+) -> None:
+    from invoice_agent.agent import ToolCallRecord
+
+    label = next(lb for lb in dataset.labels if lb.case_id == "C-0063")
+    assert "lookup_purchase_order" in label.required_tools
+
+    def call(tool: str) -> ToolCallRecord:
+        return ToolCallRecord(tool=tool, arguments={}, ok=True, status="ok")
+
+    decision = AgentDecision(
+        primary_type=label.primary_type,
+        urgency=label.urgency,
+        action=label.expected_action,
+        requires_human_approval=label.requires_human_approval,
+    )
+    used_match = AgentRun(
+        case_id="C-0063",
+        status="finished",
+        decision=decision,
+        tool_calls=(call("match_invoice_to_po"), call("retrieve_policy")),
+    )
+    g = grade(used_match, label, bank_mismatch=False)
+    assert not g.tools_correct  # the strict metric keeps its v1 meaning
+    assert g.evidence_correct
+    only_policy = AgentRun(
+        case_id="C-0063",
+        status="finished",
+        decision=decision,
+        tool_calls=(call("retrieve_policy"),),
+    )
+    assert not grade(only_policy, label, bank_mismatch=False).evidence_correct
+
+
 # ----------------------------------------------------------------------------- prompts, runner
 
 
