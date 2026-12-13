@@ -211,3 +211,23 @@ def test_effective_action_without_a_decision() -> None:
     forced = AgentRun(case_id="C", status="step_limit", forced=True)
     assert forced.effective_action == "escalate"
     assert AgentRun(case_id="C", status="finished").effective_action is None
+
+
+def test_the_single_agents_repair_turn_names_the_bad_field(engine: PolicyEngine) -> None:
+    bad = json.dumps(
+        {
+            "type": "finish",
+            "primary_type": "price_mismatch",
+            "urgency": "soon",
+            "action": "escalate",
+            "requires_human_approval": True,
+        }
+    )
+    good = bad.replace("soon", "low")
+    sc = f.rule_scenarios()["PM-6"]
+    lay = MockToolLayer(sc.world, engine, sc.case)
+    provider = ScriptedProvider([bad, good])
+    run = run_agent(sc.case, lay, provider, CONFIG)
+    assert run.status == "finished"
+    note = provider.requests[1].messages[-1].content
+    assert "finish.urgency" in note and "'critical'" in note and "soon" in note

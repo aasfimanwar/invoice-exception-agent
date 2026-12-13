@@ -146,6 +146,23 @@ def extract_json(text: str) -> Any:
     raise ValueError("no JSON object found")
 
 
+def describe_problem(exc: Exception) -> str:
+    """Say what was wrong with a reply, for the repair turn (ADR-031).
+
+    At temperature 0 the same input gives the same output, so telling the model only that its
+    reply was invalid makes it repeat itself. The field, the allowed values and the value it
+    gave are what let it correct the reply.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)[:200]
+    parts = []
+    for error in exc.errors()[:3]:
+        where = ".".join(str(part) for part in error["loc"])
+        given = repr(error.get("input"))[:60]
+        parts.append(f"{where}: {error['msg']} (you wrote {given})")
+    return "; ".join(parts)[:500]
+
+
 def parse_step(text: str) -> CallToolStep | FinishStep:
     return _STEP.validate_python(extract_json(text))
 
@@ -321,9 +338,8 @@ def run_agent(
                 return finish("protocol_error", forced=True, error=f"invalid reply twice: {exc}")
             repaired = True
             note = (
-                "Your reply was not a valid step. Reply with exactly one JSON object in one of the "
-                "two step formats. For finish, primary_type, urgency and action must use the "
-                "allowed values."
+                f"Your reply was not a valid step: {describe_problem(exc)}. Reply with exactly one "
+                "JSON object in one of the two step formats, using only the allowed values."
             )
             messages.append(Message(role="user", content=note))
             continue

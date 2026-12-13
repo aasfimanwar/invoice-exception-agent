@@ -10,7 +10,7 @@ import json
 import math
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -85,6 +85,21 @@ class UsageLog:
         with self.path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(row, sort_keys=True) + "\n")
 
+    def recent(self, provider: str, model: str, seconds: int = 60) -> list[tuple[float, int]]:
+        """(age in seconds, tokens) of this model's calls in the last `seconds` seconds."""
+        if not self.path.exists():
+            return []
+        now = self._clock()
+        found: list[tuple[float, int]] = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            if (row["provider"], row["model"]) != (provider, model):
+                continue
+            age = (now - datetime.fromisoformat(row["ts"])).total_seconds()
+            if 0 <= age <= seconds:
+                found.append((age, int(row["input_tokens"]) + int(row["output_tokens"])))
+        return found
+
     def window(self, provider: str, model: str, hours: int = 24) -> tuple[int, int]:
         """Requests and tokens used by this model in the last `hours` hours."""
         if not self.path.exists():
@@ -140,6 +155,15 @@ class RateLimiter:
         self._sleep = sleep
         self._events: deque[tuple[float, int]] = deque()
 
+    def seed(self, recent: Sequence[tuple[float, int]]) -> None:
+        """Count calls made just before this process started (for example by the previous run).
+
+        The provider enforces its per-minute limit across processes, so two runs started back to
+        back must not each assume an empty window."""
+        now = self._clock()
+        for age, tokens in sorted(recent, reverse=True):
+            self._events.append((now - age, tokens))
+
     def wait(self, estimated_tokens: int) -> None:
         if estimated_tokens > self.limits.tpm:
             raise PermanentLLMError(
@@ -182,7 +206,9 @@ class MeteredProvider:
         self.guard.check(request.provider, request.model, estimate)
         if key not in self._limiters:
             limits = self.guard.limits.get(*key)
-            self._limiters[key] = RateLimiter(limits, clock=self._clock, sleep=self._sleep)
+            limiter = RateLimiter(limits, clock=self._clock, sleep=self._sleep)
+            limiter.seed(self.log.recent(request.provider, request.model, 60))
+            self._limiters[key] = limiter
         self._limiters[key].wait(estimate)
         try:
             response = self.inner.complete(request)

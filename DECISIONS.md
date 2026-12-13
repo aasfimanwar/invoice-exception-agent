@@ -370,3 +370,13 @@ flowchart LR
 **Decision:** When a run starts, the limiter is seeded with this model's calls from the usage log in the last 60 seconds (their ages and token counts), so it waits as if the earlier run were still going.
 
 **Consequences:** Back-to-back runs pace themselves. Runs on a different machine or key are still invisible to the log.
+
+## ADR-031: A repair turn says what was wrong with the reply
+
+**Status:** accepted 2026-12-12
+
+**Context:** The first Phase 3b multi-agent run (without the supervisor) forced 3 of 28 cases to `protocol_error`, all duplicate-invoice cases. The resolver wrote a tool name (`approve_invoice`) where an action name was required, and the investigator wrote `null` for the primary type. The repair turn only said "your reply was not a valid step". At temperature 0 the same input gives the same output, so each model repeated its reply and the case was forced.
+
+**Decision:** The repair message for the single agent and for every role now names the field, the allowed values and the value the model gave, for example "propose.action: Input should be 'approve_within_tolerance', ... (you wrote 'approve_invoice')". It is limited to three errors and 500 characters. One repair turn per role, and the forced status when it fails, are unchanged. The role prompts are not changed.
+
+**Consequences:** Requests that follow a failed first reply change, so cases that needed a repair are recorded again; nothing else is. The protocol-error rate in the v2 runs is now an honest measure of replies that stay invalid after being told why. If it stays above zero, the next step is to clarify the prompt (an action is never a tool name), not to accept tool names silently.

@@ -214,3 +214,41 @@ def test_an_exhausted_transient_failure_raises_instead_of_failing_the_case(
     ctx, _ = context(engine, [TransientLLMError("transport error: ConnectError")])
     with pytest.raises(ProviderUnavailable, match="ConnectError"):
         run_role(ROLES["triage"], "CASE: {}", ctx)
+
+
+def test_the_repair_turn_names_the_field_and_the_allowed_values(engine: PolicyEngine) -> None:
+    wrong_action = json.dumps(
+        {
+            "type": "propose",
+            "action": "approve_invoice",  # a tool name, not an action
+            "requires_human_approval": False,
+        }
+    )
+    right_action = json.dumps(
+        {"type": "propose", "action": "approve_within_tolerance", "requires_human_approval": False}
+    )
+    ctx, provider = context(engine, [wrong_action, right_action])
+    out = run_role(ROLES["resolver"], "CASE: {}", ctx)
+    assert isinstance(out.output, Proposal)
+    note = provider.requests[1].messages[-1].content
+    assert "propose.action" in note
+    assert "approve_within_tolerance" in note  # the allowed values are listed
+    assert "approve_invoice" in note  # and what the model wrote is quoted back
+
+
+def test_a_null_primary_type_is_explained_to_the_investigator(engine: PolicyEngine) -> None:
+    null_type = (
+        '{"type":"report","primary_type":null,"issues":[],"evidence_gap":false,"summary":"none"}'
+    )
+    ctx, provider = context(engine, [null_type, REPORT])
+    out = run_role(ROLES["investigator"], "CASE: {}", ctx)
+    assert isinstance(out.output, InvestigationReport)
+    note = provider.requests[1].messages[-1].content
+    assert "report.primary_type" in note and "None" in note
+    assert "price_mismatch" in note
+
+
+def test_an_unparseable_reply_is_described_too(engine: PolicyEngine) -> None:
+    ctx, provider = context(engine, ["no json here", TRIAGE])
+    run_role(ROLES["triage"], "CASE: {}", ctx)
+    assert "no JSON object found" in provider.requests[1].messages[-1].content

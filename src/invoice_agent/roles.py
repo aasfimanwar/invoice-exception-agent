@@ -20,6 +20,7 @@ from invoice_agent.agent import (
     Status,
     ToolCallRecord,
     call_status,
+    describe_problem,
     extract_json,
     tool_prompt,
     tool_result_message,
@@ -341,8 +342,9 @@ def _loop(role: RoleSpec, messages: list[Message], ctx: RoleContext) -> RoleResu
             repaired = True
             allowed += 1
             note = (
-                "Your reply was not a valid step. Reply with exactly one JSON object in one of "
-                "the step formats you were given, using only the allowed values."
+                f"Your reply was not a valid step: {describe_problem(exc)}. Reply with exactly "
+                "one JSON object in one of the step formats you were given, using only the "
+                "allowed values."
             )
             messages.append(Message(role="user", content=note))
             continue

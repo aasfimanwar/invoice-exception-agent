@@ -149,3 +149,61 @@ def test_failed_attempts_still_count_against_the_budget(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError):
         metered.complete(req())
     assert log.window("p", "m") == (1, 0)
+
+
+def test_a_new_process_counts_calls_made_just_before_it_started(tmp_path: Path) -> None:
+    clock = Clock(T0)
+    log = UsageLog(tmp_path / "usage.jsonl", clock)
+    log.record("p", "m", 100, 20)  # 12:00:00
+    clock.now = T0 + timedelta(seconds=10)
+    log.record("p", "m", 50, 10)  # 12:00:10
+    log.record("other", "m", 999, 1)  # a different model is ignored
+    clock.now = T0 + timedelta(seconds=20)
+    assert log.recent("p", "m", 60) == [(20.0, 120), (10.0, 60)]
+    clock.now = T0 + timedelta(seconds=65)
+    assert log.recent("p", "m", 60) == [(55.0, 60)]  # the 12:00:00 call is now too old
+
+
+def test_a_seeded_limiter_waits_for_the_previous_runs_calls_to_age_out() -> None:
+    now = [1000.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    model = ModelLimits(provider="p", model="m", rpm=2, rpd=100, tpm=10_000)
+    limiter = RateLimiter(model, clock=lambda: now[0], sleep=sleep)
+    limiter.seed([(10.0, 100), (5.0, 100)])  # two calls in the last 10 seconds: the minute is full
+    limiter.wait(100)
+    assert slept == [pytest.approx(50.0)]  # until the older call is 60 seconds old
+
+
+def test_the_metered_provider_seeds_its_limiter_from_the_log(tmp_path: Path) -> None:
+    clock = Clock(T0)
+    log = UsageLog(tmp_path / "usage.jsonl", clock)
+    for _ in range(2):
+        log.record("p", "m", 10, 5)
+    sleeps: list[float] = []
+    mono = [0.0]
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        mono[0] += seconds
+
+    class Inner:
+        def complete(self, request: LLMRequest) -> LLMResponse:
+            return LLMResponse(text="{}", input_tokens=1, output_tokens=1)
+
+    guard = BudgetGuard(limits(rpd=100, rpm=2), log)
+    metered = MeteredProvider(Inner(), guard, log, clock=lambda: mono[0], sleep=sleep)
+    request = LLMRequest(
+        provider="p",
+        model="m",
+        system="s",
+        messages=(Message(role="user", content="hi"),),
+        temperature=0.0,
+        max_output_tokens=10,
+    )
+    metered.complete(request)
+    assert sleeps and sleeps[0] > 0  # two calls were made a moment ago, so it had to wait
