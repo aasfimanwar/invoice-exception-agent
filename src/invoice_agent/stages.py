@@ -73,6 +73,7 @@ def build_stage_report(name: str, runs: Sequence[AgentRun], labels: dict[str, Ca
             }
         )
     n = len(rows)
+    has_triage = any(r["suspected"] for r in rows)
 
     def count(predicate: Any, rows_: list[dict[str, Any]]) -> int:
         return sum(1 for r in rows_ if predicate(r))
@@ -84,16 +85,27 @@ def build_stage_report(name: str, runs: Sequence[AgentRun], labels: dict[str, Ca
     lines = [
         f"# Stage report: {name}",
         "",
-        f"{n} cases. Each stage is read from the saved transcript.",
+        f"{n} cases. Each stage is read from the saved transcript."
+        + ("" if has_triage else " This run has no triage stage."),
         "",
         "| Stage | Result |",
         "|---|---|",
-        f"| Triage named the true type among its suspects | {_rate(len(with_true), n)} |",
+        *(
+            [f"| Triage named the true type among its suspects | {_rate(len(with_true), n)} |"]
+            if has_triage
+            else []
+        ),
         f"| Investigator reported the true type, overall | {_rate(len(type_right), n)} |",
-        "| Investigator right, when triage had the true type | "
-        f"{_rate(count(lambda r: r['type_ok'], with_true), len(with_true))} |",
-        "| Investigator right, when triage missed the true type | "
-        f"{_rate(count(lambda r: r['type_ok'], without_true), len(without_true))} |",
+        *(
+            [
+                "| Investigator right, when triage had the true type | "
+                f"{_rate(count(lambda r: r['type_ok'], with_true), len(with_true))} |",
+                "| Investigator right, when triage missed the true type | "
+                f"{_rate(count(lambda r: r['type_ok'], without_true), len(without_true))} |",
+            ]
+            if has_triage
+            else []
+        ),
         "| Resolver chose the right action, overall | "
         f"{_rate(count(lambda r: r['action_ok'], rows), n)} |",
         "| Resolver right, when the investigator reported the true type | "

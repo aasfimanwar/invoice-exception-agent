@@ -390,3 +390,19 @@ flowchart LR
 **Decision:** The strict row keeps its meaning, so every earlier run stays comparable. A second row, "Required evidence gathered", counts a `match_invoice_to_po` call as a `lookup_purchase_order` call (`TOOL_SUBSTITUTES`). The two rows are identical for runs without the match tool. Neither row is part of task success. This was decided after seeing the v2 results; the row is added, nothing is replaced, and both are reported.
 
 **Consequences:** Read the strict row as "did the agent call the tool the label names" and the evidence row as "did it obtain the evidence". A further substitution would need its own ADR.
+
+## ADR-033: Phase 3c: single-v3 (the system writes) and multi-v3 (no triage), validated on `hand`
+
+**Status:** accepted 2026-12-13 (approved by the owner)
+
+**Context:** The v2 comparison on the 30 development cases showed (1) multi-agent success beat single-agent success (0.467 against 0.233) only because the single agent left 9 right-action cases without a write, while action accuracy was about equal (0.467 against 0.533); (2) the stage report showed triage naming the true type in 24 of 30 cases and the investigator following a missed type into a wrong type in 4 of 6; (3) the largest loss is the resolver, wrong in 10 of 23 right-type cases across 10 different clauses, so no single clause explains it.
+
+**Decision:**
+- `single-v3`: the single agent no longer calls write tools. It finishes with `write_arguments` for its action, and the same code that the multi-agent system uses (`ACTION_TOOL`, `invoice_id` from the case, the policy gate) performs the write. A model that calls a write tool is told the system runs them, and nothing reaches the tool layer. The prompt is otherwise `single-v2`. This isolates the executor from the number of agents.
+- `multi-v3`: no triage stage. The investigator runs standard checks on every case (duplicate search by supplier and invoice number, the PO match, the supplier record) and also reports urgency, so the model's own urgency is still recorded and graded next to the computed one. The resolver and supervisor prompts change only in the team description. Two things change at once (no triage, standard checks); their separate effects are not measured. `--no-triage` selects it; the triage version stays available.
+- The v2 prompts are frozen by a test that checks their fingerprints, so v2 recordings stay valid.
+- `dev_subset` is now the development set: no further prompt, tool or policy changes are made because of its results. The `hand` split (60 cases) is the validation set for the single against multi comparison, run once with settings fixed beforehand. The `test` split stays locked.
+
+**Rejected:** accepting a tool name as an action (it hides a prompt problem); keeping triage with a softer prompt (it adds a call and the anchoring risk); tuning again on the 30 development cases; changing the policy wording.
+
+**Consequences:** Results are reported by prompt version: `single-v2` and `multi-v2` stay as measured. If `multi-v3` improves, the gain cannot be assigned to the checklist or to dropping triage separately. About 105 requests for single-v3 and about 180 for multi-v3 on the development cases, and about twice that on `hand`.

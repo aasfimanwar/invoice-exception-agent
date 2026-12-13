@@ -36,11 +36,25 @@ def main() -> int:
     )
     parser.add_argument("--max-revisions", type=int, default=1, help="multi only")
     parser.add_argument(
+        "--propose",
+        action="store_true",
+        help="single only (single-v3): the agent proposes the write and the system performs it",
+    )
+    parser.add_argument(
+        "--no-triage",
+        action="store_true",
+        help="multi only (multi-v3): no triage stage; the investigator runs standard checks",
+    )
+    parser.add_argument(
         "--model-fields",
         action="store_true",
         help="use the model's own urgency and approval flag instead of computing them in code",
     )
     args = parser.parse_args()
+    if args.propose and args.system != "single":
+        parser.error("--propose applies to the single agent only")
+    if args.no_triage and args.system != "multi":
+        parser.error("--no-triage applies to --system multi only")
     spec = RunSpec(
         run_id=args.run_id,
         provider=args.provider,
@@ -54,6 +68,8 @@ def main() -> int:
         supervisor=not args.no_supervisor,
         max_revisions=args.max_revisions,
         derive_fields=not args.model_fields,
+        propose=args.propose,
+        triage=not args.no_triage,
     )
 
     def show(run: AgentRun, done: int, total: int) -> None:

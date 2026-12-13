@@ -40,6 +40,7 @@ from invoice_agent.tools import ToolLayer, ToolResult
 from invoice_agent.tracing import Tracing
 
 MULTI_PROMPT_VERSION = "multi-v2"
+MULTI_V3_PROMPT_VERSION = "multi-v3"
 RoleName = Literal["triage", "investigator", "resolver", "supervisor"]
 
 READ_TOOLS = (
@@ -51,14 +52,6 @@ READ_TOOLS = (
 )
 POLICY_TOOLS = ("retrieve_policy", "match_invoice_to_po")  # resolver and supervisor
 WRITE_TOOLS = ("approve_invoice", "send_correction_request", "route_to_buyer", "raise_dispute")
-# The executor derives the write tool from the approved action (never from model text).
-ACTION_TOOL: dict[str, str | None] = {
-    "approve_within_tolerance": "approve_invoice",
-    "request_correction": "send_correction_request",
-    "route_to_buyer": "route_to_buyer",
-    "raise_dispute": "raise_dispute",
-    "escalate": None,
-}
 
 
 class MultiConfig(Frozen):
@@ -71,6 +64,12 @@ class MultiConfig(Frozen):
     use_supervisor: bool = True
     max_revisions: int = 1
     prompt_version: str = MULTI_PROMPT_VERSION
+    # multi-v3 (ADR-033) has no triage stage: the investigator runs standard checks instead.
+    use_triage: bool = True
+
+
+def multi_prompt_version(use_triage: bool) -> str:
+    return MULTI_PROMPT_VERSION if use_triage else MULTI_V3_PROMPT_VERSION
 
 
 # --------------------------------------------------------------------------- step schemas
@@ -94,6 +93,11 @@ class InvestigationReport(Frozen):
     issues: tuple[Issue, ...] = ()
     evidence_gap: bool = False
     summary: str = ""
+    urgency: Urgency | None = None  # asked for only when there is no triage stage
+
+
+class InvestigationReportV3(InvestigationReport):
+    urgency: Urgency  # required here, optional in the base
 
 
 class Proposal(Frozen):
@@ -181,6 +185,28 @@ Tools:
 """  # noqa: E501
 
 
+INVESTIGATOR_V3_PROMPT = f"""You are the INVESTIGATOR in a team of three (investigator, resolver, supervisor). You gather evidence only and cannot take actions.
+{_DOMAIN}
+Work in steps. In every step reply with exactly ONE JSON object and nothing else.
+{{"type":"call_tool","tool":"<n>","arguments":{{...}},"reason":"<short>"}}
+{{"type":"report","primary_type":"<type>","urgency":"<urgency>","issues":[{{"type":"<type>","evidence":"<facts with numbers from the tool results>"}}],"evidence_gap":false,"summary":"<one or two sentences>"}}
+Rules:
+- Run these checks on every case, whatever the system message says, because it can be vague or wrong: search_invoices with the supplier and the invoice number (duplicates), match_invoice_to_po (price and quantity against the PO), and get_supplier_record (supplier details). Then use retrieve_policy to read the clauses for what you found.
+- match_invoice_to_po reports differences in amounts and percent; the limits are in the policy clauses.
+- A clause marked fallback applies only when no more specific clause for the type applies.
+- Report facts, not decisions. Give numbers exactly as the tools returned them, including percentages and totals.
+- Set evidence_gap to true when a needed record is missing or unreadable, or when the evidence conflicts.
+- If no issue is confirmed, issues is empty and primary_type is your best guess.
+
+Tools:
+{tool_prompt(READ_TOOLS)}
+"""  # noqa: E501
+
+_TEAM_V2 = "a team of four (triage, investigator, resolver, supervisor)"
+_TEAM_V3 = "a team of three (investigator, resolver, supervisor)"
+RESOLVER_V3_PROMPT = RESOLVER_PROMPT.replace(_TEAM_V2, _TEAM_V3)
+SUPERVISOR_V3_PROMPT = SUPERVISOR_PROMPT.replace(_TEAM_V2, _TEAM_V3)
+
 # --------------------------------------------------------------------------- role specs
 
 
@@ -217,6 +243,29 @@ ROLES: dict[RoleName, RoleSpec] = {
         "supervisor", SUPERVISOR_PROMPT, POLICY_TOOLS, 3, _adapter(Verdict, POLICY_TOOLS)
     ),
 }
+
+
+ROLES_V3: dict[RoleName, RoleSpec] = {
+    "triage": ROLES["triage"],  # never run without a triage stage
+    "investigator": RoleSpec(
+        "investigator",
+        INVESTIGATOR_V3_PROMPT,
+        READ_TOOLS,
+        8,
+        _adapter(InvestigationReportV3, READ_TOOLS),
+        collect_evidence=True,
+    ),
+    "resolver": RoleSpec(
+        "resolver", RESOLVER_V3_PROMPT, POLICY_TOOLS, 4, _adapter(Proposal, POLICY_TOOLS)
+    ),
+    "supervisor": RoleSpec(
+        "supervisor", SUPERVISOR_V3_PROMPT, POLICY_TOOLS, 3, _adapter(Verdict, POLICY_TOOLS)
+    ),
+}
+
+
+def roles_for(use_triage: bool) -> dict[RoleName, RoleSpec]:
+    return ROLES if use_triage else ROLES_V3
 
 
 # --------------------------------------------------------------------------- role loop

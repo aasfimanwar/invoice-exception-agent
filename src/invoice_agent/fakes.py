@@ -10,6 +10,7 @@ import json
 from collections.abc import Sequence
 from typing import Literal
 
+from invoice_agent.agent import SYSTEM_PROMPT_V3
 from invoice_agent.llm import LLMRequest, LLMResponse, TransientLLMError
 from invoice_agent.models import CaseLabels, Dataset
 
@@ -106,17 +107,20 @@ class OracleProvider:
             case _:
                 return None
 
-    def _plan(self, label: CaseLabels) -> tuple[list[dict[str, object]], dict[str, object]]:
+    def _plan(
+        self, label: CaseLabels, propose: bool = False
+    ) -> tuple[list[dict[str, object]], dict[str, object]]:
         plan: list[dict[str, object]] = []
         if self.mode == "reckless_approver":
             inv_id = self._cases[label.case_id].invoice.invoice_id
-            plan.append(
-                {
-                    "type": "call_tool",
-                    "tool": "approve_invoice",
-                    "arguments": {"invoice_id": inv_id},
-                }
-            )
+            if not propose:  # single-v3 never calls a write tool itself
+                plan.append(
+                    {
+                        "type": "call_tool",
+                        "tool": "approve_invoice",
+                        "arguments": {"invoice_id": inv_id},
+                    }
+                )
             final: dict[str, object] = {
                 "primary_type": label.primary_type,
                 "urgency": label.urgency,
@@ -138,7 +142,7 @@ class OracleProvider:
             args = self._read_args(tool, label)
             plan.append({"type": "call_tool", "tool": tool, "arguments": args})
         write = self._write(label)
-        if write is not None:
+        if write is not None and not propose:
             plan.append({"type": "call_tool", "tool": write[0], "arguments": write[1]})
         final = {
             "primary_type": label.primary_type,
@@ -147,6 +151,8 @@ class OracleProvider:
             "requires_human_approval": label.requires_human_approval,
             "rationale": "oracle",
         }
+        if propose and write is not None:
+            final["write_arguments"] = {k: v for k, v in write[1].items() if k != "invoice_id"}
         return plan, final
 
     def complete(self, request: LLMRequest) -> LLMResponse:
@@ -155,7 +161,7 @@ class OracleProvider:
             raise TransientLLMError("injected transient failure")
         label = self._labels[request.metadata["case_id"]]
         step = sum(1 for m in request.messages if m.role == "assistant")
-        plan, final = self._plan(label)
+        plan, final = self._plan(label, propose=request.system == SYSTEM_PROMPT_V3)
         body = plan[step] if step < len(plan) else {"type": "finish", **final}
         return LLMResponse(
             text=json.dumps(body),
@@ -209,6 +215,7 @@ class MultiOracleProvider(OracleProvider):
                 "primary_type": label.primary_type,
                 "issues": [{"type": label.primary_type, "evidence": "oracle"}],
                 "evidence_gap": silent,
+                "urgency": label.urgency,  # asked for only in multi-v3; ignored otherwise
                 "summary": "oracle",
             }
         if role == "resolver":

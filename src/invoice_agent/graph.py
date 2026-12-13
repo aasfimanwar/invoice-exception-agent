@@ -22,6 +22,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
 from invoice_agent.agent import (
+    ACTION_TOOL,
     AgentDecision,
     AgentRun,
     DecisionRules,
@@ -32,8 +33,6 @@ from invoice_agent.agent import (
 from invoice_agent.llm import Message, Provider
 from invoice_agent.models import ExceptionCase
 from invoice_agent.roles import (
-    ACTION_TOOL,
-    ROLES,
     InvestigationReport,
     MultiConfig,
     Proposal,
@@ -44,6 +43,7 @@ from invoice_agent.roles import (
     Usage,
     Verdict,
     call_tool,
+    roles_for,
     run_role,
 )
 from invoice_agent.tools import ToolLayer
@@ -115,6 +115,7 @@ class _Nodes:
         rules: DecisionRules | None = None,
     ) -> None:
         self.rules = rules
+        self.roles = roles_for(config.use_triage)
         self.case = case
         self.layer = layer
         self.provider = provider
@@ -174,7 +175,7 @@ class _Nodes:
         ctx = self._context(state)
         with self.tracing.tracer.start_as_current_span(f"node.{name}") as span:
             span.set_attribute("case_id", self.case.case_id)
-            result = run_role(ROLES[name], briefing, ctx)
+            result = run_role(self.roles[name], briefing, ctx)
             span.set_attribute("status", result.status or "ok")
         update = self._commit(ctx)
         if result.status is not None:
@@ -248,11 +249,13 @@ class _Nodes:
         if status != "running":
             return GraphState(status=status, decision=None)
         triage, report, proposal = state.get("triage"), state.get("report"), state.get("proposal")
-        if not (triage and report and proposal):  # unreachable unless a node is changed wrongly
+        # The model's own urgency comes from triage, or from the report when there is no triage.
+        urgency = (triage or {}).get("urgency") or (report or {}).get("urgency")
+        if not (report and proposal and urgency):  # unreachable unless a node is changed wrongly
             return GraphState(status="protocol_error", forced=True, error="incomplete state")
         decision = AgentDecision(
             primary_type=report["primary_type"],
-            urgency=triage["urgency"],
+            urgency=urgency,
             action=proposal["action"],
             requires_human_approval=proposal["requires_human_approval"],
             rationale=str(proposal.get("rationale", "")),
@@ -274,14 +277,18 @@ def _ok(next_node: str) -> Callable[[GraphState], str]:
 
 def build_graph(nodes: _Nodes, checkpointer: SqliteSaver | None) -> Any:
     builder: StateGraph[GraphState, None, GraphState, GraphState] = StateGraph(GraphState)
-    builder.add_node("triage", nodes.triage)
+    if nodes.config.use_triage:
+        builder.add_node("triage", nodes.triage)
     builder.add_node("investigate", nodes.investigate)
     builder.add_node("resolve", nodes.resolve)
     builder.add_node("supervise", nodes.supervise)
     builder.add_node("execute", nodes.execute)
     builder.add_node("finalize", nodes.finalize)
-    builder.add_edge(START, "triage")
-    builder.add_conditional_edges("triage", _ok("investigate"), ["investigate", "finalize"])
+    if nodes.config.use_triage:
+        builder.add_edge(START, "triage")
+        builder.add_conditional_edges("triage", _ok("investigate"), ["investigate", "finalize"])
+    else:
+        builder.add_edge(START, "investigate")
     builder.add_conditional_edges("investigate", _ok("resolve"), ["resolve", "finalize"])
     after_resolve = "supervise" if nodes.config.use_supervisor else "execute"
     builder.add_conditional_edges("resolve", _ok(after_resolve), [after_resolve, "finalize"])

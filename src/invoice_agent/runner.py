@@ -10,7 +10,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from invoice_agent.agent import PROMPT_VERSION, AgentConfig, AgentRun, run_agent
+from invoice_agent.agent import (
+    PROMPT_VERSION,
+    PROPOSE_PROMPT_VERSION,
+    AgentConfig,
+    AgentRun,
+    run_agent,
+)
 from invoice_agent.evalset import SplitName, load_dataset, load_split, select
 from invoice_agent.evaluation import (
     RunProgress,
@@ -29,7 +35,7 @@ from invoice_agent.models import Dataset, ExceptionCase
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.policy_file import REPO_ROOT
 from invoice_agent.providers import load_env_file, make_provider
-from invoice_agent.roles import MULTI_PROMPT_VERSION, MultiConfig
+from invoice_agent.roles import MultiConfig, multi_prompt_version
 from invoice_agent.rules import EngineRules
 from invoice_agent.tools import MockToolLayer
 from invoice_agent.tracing import file_tracing
@@ -55,6 +61,8 @@ class RunSpec:
     supervisor: bool = True  # multi only: the verifier switch for the Phase 6 ablation
     max_revisions: int = 1
     derive_fields: bool = True  # urgency and approval flag computed in code (ADR-029)
+    propose: bool = False  # single only: single-v3, the agent proposes and the system writes
+    triage: bool = True  # multi only: False selects multi-v3 (no triage, standard checks)
     runs_root: Path = REPO_ROOT / "runs"
     recordings_dir: Path = REPO_ROOT / "recordings"
     usage_log: Path = REPO_ROOT / "runs" / "usage.jsonl"
@@ -98,6 +106,15 @@ def execute(
     manifest_path = REPO_ROOT / "data" / "synthetic" / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     multi = spec.system == "multi"
+    if multi and spec.propose:
+        raise ValueError("propose applies to the single agent only")
+    if not multi and not spec.triage:
+        raise ValueError("a run without triage applies to the multi-agent system only")
+    prompt_version = (
+        multi_prompt_version(spec.triage)
+        if multi
+        else (PROPOSE_PROMPT_VERSION if spec.propose else PROMPT_VERSION)
+    )
     meta: dict[str, Any] = {
         "run_id": spec.run_id,
         "system": spec.system,
@@ -106,7 +123,7 @@ def execute(
         "profile": spec.profile,
         "split": spec.split,
         "mode": spec.mode,
-        "prompt_version": MULTI_PROMPT_VERSION if multi else PROMPT_VERSION,
+        "prompt_version": prompt_version,
         "harness_only": harness_only,
         "derive_fields": spec.derive_fields,
         "dataset_sha256": manifest["sha256"],
@@ -116,6 +133,9 @@ def execute(
     if multi:
         meta["supervisor"] = spec.supervisor
         meta["max_revisions"] = spec.max_revisions
+        meta["triage"] = spec.triage
+    else:
+        meta["propose_only"] = spec.propose
     store.write_config(meta)
     rules = EngineRules(engine, dataset.world) if spec.derive_fields else None
     with ExitStack() as stack:
@@ -127,6 +147,8 @@ def execute(
                 max_tool_chars=spec.max_tool_chars,
                 use_supervisor=spec.supervisor,
                 max_revisions=spec.max_revisions,
+                use_triage=spec.triage,
+                prompt_version=prompt_version,
             )
             saver = stack.enter_context(sqlite_checkpointer(store.dir / "graph.sqlite"))
             tracing = file_tracing(store.dir / "traces.jsonl")
@@ -145,7 +167,11 @@ def execute(
 
         else:
             config = AgentConfig(
-                provider=provider_name, model=model_name, max_tool_chars=spec.max_tool_chars
+                provider=provider_name,
+                model=model_name,
+                max_tool_chars=spec.max_tool_chars,
+                propose_only=spec.propose,
+                prompt_version=prompt_version,
             )
 
             def runner(case: ExceptionCase, layer: MockToolLayer) -> AgentRun:

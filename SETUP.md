@@ -139,3 +139,33 @@ Compare, and check every recording replays before committing:
 
 Every report now has two extra rows, "model's own value", for urgency and the approval flag. The main
 rows use the values the system computed.
+
+## Phase 3c runs (single-v3, multi-v3)
+
+`dev_subset` (30 cases) is now the development set: do not change prompts, tools or policy because
+of its results. Record in this order, one command at a time, each after the previous prints
+`cases graded 30` (about 105 + 180 + 50 requests; run a command again the next day if it says
+"stopped early"):
+
+    uv run python scripts/run_eval.py --propose --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3c-single-dev30
+    uv run python scripts/run_eval.py --system multi --no-triage --no-supervisor --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3c-multi-nosup-dev30
+    uv run python scripts/run_eval.py --system multi --no-triage --provider gemini --model gemini-3.1-flash-lite --split dev_subset --mode record --run-id p3c-multi-dev30
+
+The v2 supervised run (`p3b-multi-dev30-r2`) is optional now; skip it to save quota.
+
+Compare and read the stages (no model calls):
+
+    uv run python scripts/compare_runs.py --a p3b-single-dev30 --b p3c-single-dev30
+    uv run python scripts/compare_runs.py --a p3c-single-dev30 --b p3c-multi-nosup-dev30
+    uv run python scripts/compare_runs.py --a p3b-multi-nosup-dev30-r2 --b p3c-multi-nosup-dev30
+    uv run python scripts/stage_report.py --run p3c-multi-nosup-dev30
+
+Validation on the 60 `hand` cases, run once, with no changes to prompts, tools, policy or code that
+affects requests between the development runs and these (about twice the requests above):
+
+    uv run python scripts/run_eval.py --propose --provider gemini --model gemini-3.1-flash-lite --split hand --mode record --run-id p3c-single-hand
+    uv run python scripts/run_eval.py --system multi --no-triage --no-supervisor --provider gemini --model gemini-3.1-flash-lite --split hand --mode record --run-id p3c-multi-nosup-hand
+    uv run python scripts/compare_runs.py --a p3c-single-hand --b p3c-multi-nosup-hand
+
+Raising `daily_fraction` in `config/provider_limits.json` from 0.5 to 0.8 allows about 400 requests
+a day instead of 250; the risk is reaching the provider's real limit.

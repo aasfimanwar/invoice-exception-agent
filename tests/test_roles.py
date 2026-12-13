@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from invoice_agent.agent import ACTION_TOOL
 from invoice_agent.fakes import ScriptedProvider
 from invoice_agent.llm import (
     LLMResponse,
@@ -17,7 +18,6 @@ from invoice_agent.llm import (
 )
 from invoice_agent.policy_engine import PolicyEngine
 from invoice_agent.roles import (
-    ACTION_TOOL,
     ROLES,
     InvestigationReport,
     MultiConfig,
