@@ -43,7 +43,7 @@ C-0242,price_mismatch,approve_within_tolerance,low,yes,"[AI-drafted] Line 1 exac
 C-0154,quantity_mismatch,approve_within_tolerance,critical,no,[AI-drafted] Line 1 billed 142 vs received 173 (less than received); QM-1; prices match; gross below limit
 C-0175,partial_delivery,approve_within_tolerance,critical,no,"[AI-drafted] Line 1 billed 155 = received 155 of 185 (PD-2); line 2 price +1.18%, 3.24 (PM-2); gross below limit; due on case date"
 C-0043,wrong_supplier_details,escalate,normal,yes,[AI-drafted] Invoice name Tidal Textiles Ltd matches different master record S086; VAT/bank match booked S013; SD-3
-C-0216,price_mismatch,approve_within_tolerance,critical,no,"[AI-drafted] Line 2 +0.99%, total diff 1.98; PM-2; gross 1998.76 below limit; overdue"
+C-0216,price_mismatch,approve_within_tolerance,critical,no,"[AI-drafted] Line 2 +0.99%, total diff 1.98; PM-2; gross 1998.76 below limit; overdue. Mistake found after the report: line 1 billed 6 vs 5 ordered and received, so quantity_mismatch / request_correction (QM-4). Label left unchanged."
 C-0179,duplicate_invoice,request_correction,normal,no,"[AI-drafted] Duplicate flag is false (BILL-4775 differs in number and gross) so DU-4 approve, but line 2 is +3.96% / 138.84 over PO price beyond tolerance, under 10%; PM-6 decides"
 C-0057,missing_po,request_correction,normal,no,"[AI-drafted] No PO ref; no open PO matches value 14470.44 (PO-0057 10060.38, PO-0158 13356.70, PO-0192 ordered after invoice date); MP-4"
 C-0274,wrong_supplier_details,request_correction,critical,no,[AI-drafted] VAT GB733821529 vs master GB733821592; bank and name match; SD-2; overdue
