@@ -423,3 +423,16 @@ flowchart LR
 **Rejected:** relabelling after reading the agreement report (it would inflate agreement); editing the policy to resolve the findings without an ADR; reporting the 60-case result as clean validation.
 
 **Consequences:** Single-agent and multi-agent success on `hand` differ by +0.050 with an interval that spans zero, so the choice between them rests on escalation behaviour and cost, and is made for Phase 4 by the owner. Neither system is accurate enough to automate on its own judgement. `missing_po` is the weakest type for the multi-agent system (0 of 10).
+
+## ADR-035: Phase 4 and 5 built together (confidence score, approval queue and UI)
+
+**Status:** proposed 2026-12-15 (owner to accept)
+
+**Context:** The owner asked for Phases 4 and 5 to be built together, ahead of Phase 3 approval, to save time. No agent prompt, tool or policy code is changed, so Phase 3 recordings still replay.
+
+**Decision:**
+- Confidence is a logistic score over one separate self-report call (a second request per case, with no labels in the prompt) and four code signals: approval blocked by the policy gate, a tool problem or forced status, no policy lookup, and a revision.
+- The score is fitted on the dev cases outside the 60 `hand` cases, then checked on `hand` against the hand labels. The threshold automates as many eligible cases as possible while at most 5% of automated cases are wrong. If no threshold meets the cap, nothing is automated. It is stored in `config/confidence.json`.
+- Phase 5 adds a SQLite queue, outbox and append-only audit trail (triggers refuse updates and deletes), a local JSON API on 127.0.0.1 and a React and TypeScript UI. The approver picker is a demo control, not authentication. The policy gate still decides which actions an approver may choose.
+
+**Consequences:** Calibration needs the chosen system recorded on the dev cases outside `hand`, which takes several quota windows. Until then the score is untested on real model output. Hand-check results include 30 cases that were also development cases, and are reported separately from the 30 unseen cases.
