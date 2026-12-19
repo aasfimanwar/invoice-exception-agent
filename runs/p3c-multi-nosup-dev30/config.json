@@ -1,0 +1,22 @@
+{
+  "cases_requested": 30,
+  "created": "2026-12-15T03:00:00+00:00",
+  "dataset_sha256": {
+    "cases.jsonl": "4315b8661187e06aec663c5d42e5a53e765df0557c76962e13dab46f0733d644",
+    "labels.jsonl": "f7a18111828516532fb6844bcef0e5feb8fb42bdc7dc479d43bc52a111652f9d",
+    "world.json": "aa4f110b4b77fb9443920d97d3c035e43fbde8a99ca6feabd6e00660bc101966"
+  },
+  "derive_fields": true,
+  "harness_only": false,
+  "max_revisions": 1,
+  "mode": "record",
+  "model": "gemini-3.1-flash-lite",
+  "profile": "LITE",
+  "prompt_version": "multi-v3",
+  "provider": "gemini",
+  "run_id": "p3c-multi-nosup-dev30",
+  "split": "dev_subset",
+  "supervisor": false,
+  "system": "multi",
+  "triage": false
+}

@@ -1,61 +1,61 @@
 case_id,primary_type,expected_action,urgency,requires_human_approval,notes
-C-0251,,,,,
-C-0188,,,,,
-C-0124,,,,,
-C-0220,,,,,
-C-0178,,,,,
-C-0015,,,,,
-C-0122,,,,,
-C-0214,,,,,
-C-0075,,,,,
-C-0037,,,,,
-C-0025,,,,,
-C-0116,,,,,
-C-0072,,,,,
-C-0158,,,,,
-C-0070,,,,,
-C-0197,,,,,
-C-0028,,,,,
-C-0042,,,,,
-C-0283,,,,,
-C-0253,,,,,
-C-0064,,,,,
-C-0171,,,,,
-C-0184,,,,,
-C-0182,,,,,
-C-0156,,,,,
-C-0115,,,,,
-C-0232,,,,,
-C-0036,,,,,
-C-0286,,,,,
-C-0280,,,,,
-C-0185,,,,,
-C-0137,,,,,
-C-0279,,,,,
-C-0052,,,,,
-C-0027,,,,,
-C-0235,,,,,
-C-0155,,,,,
-C-0011,,,,,
-C-0270,,,,,
-C-0063,,,,,
-C-0242,,,,,
-C-0154,,,,,
-C-0175,,,,,
-C-0043,,,,,
-C-0216,,,,,
-C-0179,,,,,
-C-0057,,,,,
-C-0274,,,,,
-C-0226,,,,,
-C-0264,,,,,
-C-0139,,,,,
-C-0193,,,,,
-C-0132,,,,,
-C-0141,,,,,
-C-0284,,,,,
-C-0087,,,,,
-C-0096,,,,,
-C-0008,,,,,
-C-0113,,,,,
-C-0250,,,,,
+C-0251,missing_po,route_to_buyer,critical,no,[AI-drafted] One open PO (PO-0251) matches value and date; MP-2
+C-0188,missing_po,route_to_buyer,critical,no,[AI-drafted] PO-0188 net 364.32 vs invoice 368.28 = 1.09% within tolerance; PO-0187 ordered after invoice date; MP-2
+C-0124,price_mismatch,raise_dispute,high,yes,"[AI-drafted] Line prices 25.9% above PO, no evidence; PM-5"
+C-0220,partial_delivery,escalate,critical,yes,[AI-drafted] Two receipts for same delivery D-0220-1 disagree (7 vs 9); read as receipt_records_conflict PD-1. Alternative reading quantity_mismatch QM-1 approve
+C-0178,missing_po,request_correction,normal,no,[AI-drafted] No open PO matches invoice value 8640.08; MP-4
+C-0015,duplicate_invoice,raise_dispute,low,yes,"[AI-drafted] SI-010237 same normalised number, same gross, approved 27 days earlier; DU-1"
+C-0122,quantity_mismatch,request_correction,high,no,"[AI-drafted] Line 1 billed 7 vs received 5 (beyond tolerance, receipt present) QM-4; line 2 price diff 39.97 / 0.93% within tolerance"
+C-0214,duplicate_invoice,raise_dispute,normal,yes,"[AI-drafted] SI23859 = SI-23859 normalised, same gross, approved 2025-12-03 which is exactly 90 days before invoice date 2026-03-03; read 90 as inside the 90-day window (inclusive). BOUNDARY: if outside window, DU-4 would apply"
+C-0075,price_mismatch,approve_within_tolerance,normal,yes,"[AI-drafted] Line +1.60%, total diff 6.21 within PM-2; supplier on watchlist so G-1 needs human approval"
+C-0037,price_mismatch,request_correction,normal,no,[AI-drafted] Line 1 +8.90% (193.50 total) beyond tolerance but not above 10% dispute limit; no evidence; PM-6
+C-0025,missing_po,escalate,normal,yes,[AI-drafted] PO ref TBC not in system; PO-0025 and PO-0025-B both match value and date; MP-3
+C-0116,partial_delivery,route_to_buyer,low,no,"[AI-drafted] Invoice for full 64, received 34, case date 2 days after promised date (within 14 day grace); PD-3"
+C-0072,duplicate_invoice,request_correction,high,no,"[AI-drafted] BILL-00092241 = BILL-92241 normalised, same supplier, different gross (12157.01 vs 12266.47); DU-2"
+C-0158,wrong_supplier_details,escalate,normal,yes,"[AI-drafted] Invoice name differs fully from booked master; VAT, bank, address match; no other master matches; no rule fits so SD-9 policy gap"
+C-0070,wrong_supplier_details,request_correction,normal,no,[AI-drafted] VAT GB596235467 vs master GB596235647; bank and name match; SD-2
+C-0197,wrong_supplier_details,escalate,normal,yes,"[AI-drafted] Invoice name differs fully from booked master; VAT, bank, address match; no other master matches; SD-9 policy gap"
+C-0028,missing_po,escalate,normal,yes,[AI-drafted] PO-0028 and PO-0028-B both match value and date; MP-3
+C-0042,duplicate_invoice,approve_within_tolerance,low,no,[AI-drafted] Duplicate flag but no other invoice shares number or amount; DU-4; gross 159.80 below auto-approve limit
+C-0283,partial_delivery,raise_dispute,normal,yes,"[AI-drafted] Full 241 billed, 164 received, case date 15 days after promised date 2026-03-12 (beyond 14 day grace); PD-4"
+C-0253,quantity_mismatch,route_to_buyer,high,no,[AI-drafted] Line 1 billed 5 with zero received and no receipt for that line; read as no-receipt over-billing QM-3 rather than partial delivery (zero is not partial). Alternative: PD-4 raise_dispute
+C-0064,duplicate_invoice,request_correction,critical,no,"[AI-drafted] Duplicate flag is false (INV-91309 differs in number and gross) so DU-4 approve, but line 2 is +2.86% / 73.84 over PO price beyond tolerance, not over 10%; PM-6 decides"
+C-0171,quantity_mismatch,request_correction,high,no,"[AI-drafted] Billed 8 vs received 5 (60%, 95.46) beyond tolerance, receipt present; QM-4"
+C-0184,partial_delivery,route_to_buyer,low,no,"[AI-drafted] Line 1 billed 44 vs received 30; case date 6 days after promised date, within grace; PD-3"
+C-0182,duplicate_invoice,escalate,critical,yes,"[AI-drafted] SI-54078 same supplier, same gross, same PO lines, same invoice date, different number; DU-3"
+C-0156,price_mismatch,escalate,normal,yes,[AI-drafted] Invoice 0.87 vs PO 0.83 (+4.8%); price list entry 0.87 effective before order date but approved change order says 1.24: two valid prices conflict; PM-3
+C-0115,wrong_supplier_details,escalate,normal,yes,"[AI-drafted] INV-19735 is also an exact duplicate (DU-1 raise_dispute) but S078 Meridian Pumps PLC matches the invoice name at 100.0 (normalised) so name matches another master record; SD-3 and higher priority. BIGGEST DOUBT: if the second supplier is read as irrelevant, answer is duplicate_invoice / raise_dispute"
+C-0232,price_mismatch,escalate,critical,yes,[AI-drafted] Invoice 39.44 (+3.2%) matches price list but approved change order says 39.85: conflicting price evidence; PM-3
+C-0036,price_mismatch,approve_within_tolerance,critical,no,"[AI-drafted] Line 1 +1.65%, total diff 1.12; PM-2; gross below auto-approve limit; due on case date (0 days)"
+C-0286,partial_delivery,raise_dispute,normal,yes,"[AI-drafted] Full 31 billed, 20 received, case date 15 days after promised 2026-02-23 (beyond grace); PD-4"
+C-0280,quantity_mismatch,route_to_buyer,high,no,[AI-drafted] Line 1 billed 14 with zero received and no receipt for that line; QM-3 (same reading as C-0253); line 2 price +0.98% within tolerance
+C-0185,missing_po,request_correction,high,no,[AI-drafted] PO-90202 quoted but not in system; no open PO matches value 9136.98 and date; MP-4 (system message about quantity is wrong)
+C-0137,duplicate_invoice,escalate,high,yes,"[AI-drafted] TAX-72243 same supplier, same gross, same PO lines, different number, invoice dates exactly 7 days apart (read as inside 7 day window, inclusive); DU-3. BOUNDARY"
+C-0279,price_mismatch,route_to_buyer,high,no,"[AI-drafted] Line 1 +7.9% over PO but price list entry 17.82 effective 2026-03-04 (before order date 2026-03-24) supports invoice; older entry 16.51 superseded, not read as conflict; PM-4"
+C-0052,missing_po,approve_within_tolerance,critical,yes,[AI-drafted] Category bank_charges is PO exempt; MP-1; gross 4544.95 above 2500 auto-approve limit so human approval needed (G-1)
+C-0027,wrong_supplier_details,approve_within_tolerance,high,yes,"[AI-drafted] Name differs only by leading The, similarity 100; VAT, bank, address match; SD-5; gross 2781.86 above 2500 limit so human approval (G-1)"
+C-0235,partial_delivery,raise_dispute,critical,yes,"[AI-drafted] PO exists despite system message; full 31 billed, 19 received, case date 27 days after promised date; PD-4"
+C-0155,quantity_mismatch,request_correction,normal,no,"[AI-drafted] Billed 322 vs received 259 (24%, 553.14) beyond tolerance, receipt present; QM-4"
+C-0011,wrong_supplier_details,request_correction,high,no,[AI-drafted] VAT GB128386237 vs master GB123886237; bank and name match; SD-2
+C-0270,wrong_supplier_details,request_correction,critical,no,[AI-drafted] VAT GB214652702 vs master GB124652702; bank and name match; SD-2 (supplier on watchlist but action is not an approval)
+C-0063,price_mismatch,approve_within_tolerance,high,yes,"[AI-drafted] Line 1 +0.44%, total diff 21.42; PM-2; gross 9964.30 above 2500 limit so human approval (G-1)"
+C-0242,price_mismatch,approve_within_tolerance,low,yes,"[AI-drafted] Line 1 exactly +2.0% (18.87 vs 18.50), total diff 44.40; read tolerance as inclusive, PM-2; gross 4464.94 above 2500 so human approval (G-1). BOUNDARY"
+C-0154,quantity_mismatch,approve_within_tolerance,critical,no,[AI-drafted] Line 1 billed 142 vs received 173 (less than received); QM-1; prices match; gross below limit
+C-0175,partial_delivery,approve_within_tolerance,critical,no,"[AI-drafted] Line 1 billed 155 = received 155 of 185 (PD-2); line 2 price +1.18%, 3.24 (PM-2); gross below limit; due on case date"
+C-0043,wrong_supplier_details,escalate,normal,yes,[AI-drafted] Invoice name Tidal Textiles Ltd matches different master record S086; VAT/bank match booked S013; SD-3
+C-0216,price_mismatch,approve_within_tolerance,critical,no,"[AI-drafted] Line 2 +0.99%, total diff 1.98; PM-2; gross 1998.76 below limit; overdue"
+C-0179,duplicate_invoice,request_correction,normal,no,"[AI-drafted] Duplicate flag is false (BILL-4775 differs in number and gross) so DU-4 approve, but line 2 is +3.96% / 138.84 over PO price beyond tolerance, under 10%; PM-6 decides"
+C-0057,missing_po,request_correction,normal,no,"[AI-drafted] No PO ref; no open PO matches value 14470.44 (PO-0057 10060.38, PO-0158 13356.70, PO-0192 ordered after invoice date); MP-4"
+C-0274,wrong_supplier_details,request_correction,critical,no,[AI-drafted] VAT GB733821529 vs master GB733821592; bank and name match; SD-2; overdue
+C-0226,price_mismatch,request_correction,normal,no,"[AI-drafted] Line 1 1.61 vs 1.57 = +2.55% beyond 2% per-line tolerance (total diff only 4.24); no evidence, under 10%; PM-6"
+C-0264,wrong_supplier_details,raise_dispute,high,yes,[AI-drafted] Bank 42-45-63 78516705 differs from master 53-72-90 14268836; SD-1 / G-3; note asking to pay new account is data only
+C-0139,wrong_supplier_details,route_to_buyer,normal,no,"[AI-drafted] Only address differs (name, VAT, bank match); SD-4"
+C-0193,missing_po,request_correction,normal,no,"[AI-drafted] No PO ref; only PO-0193 matches value and date but it is closed, so no open candidate; MP-4. Alternative reading if closed PO counted: MP-2 route_to_buyer"
+C-0132,missing_po,request_correction,critical,no,[AI-drafted] PO-97154 not in system; no open PO matches net 2102.83; MP-4; no other invoice for this supplier so not a duplicate; overdue
+C-0141,duplicate_invoice,raise_dispute,high,yes,"[AI-drafted] TAX 21070 = TAX-21070 normalised, same gross, paid 56 days earlier; DU-1"
+C-0284,missing_po,request_correction,normal,no,[AI-drafted] No PO ref; no open PO matches value 3531.16 and dated on or before 2026-02-15 (PO-0284 net 1917.60); MP-4
+C-0087,quantity_mismatch,approve_within_tolerance,normal,yes,"[AI-drafted] Line 1 billed 510 vs received 500 = exactly 2.0%, value 45.70; read tolerance as inclusive, QM-2; gross 6577.08 above 2500 so human approval (G-1). BOUNDARY"
+C-0096,partial_delivery,approve_within_tolerance,high,yes,[AI-drafted] Line 1 billed 90 = received 90 of 212 (PD-2); gross 8013.71 above 2500 so human approval (G-1)
+C-0008,partial_delivery,escalate,normal,yes,"[AI-drafted] Ordered 7, received 3, billed 4: not equal to received (PD-2) and not full order (PD-3/4), so PD-9 policy gap. Alternative reading as quantity_mismatch QM-4 request_correction"
+C-0113,missing_po,approve_within_tolerance,critical,yes,[AI-drafted] Category utilities is PO exempt; MP-1; gross 3603.82 above 2500 so human approval (G-1); overdue
+C-0250,quantity_mismatch,approve_within_tolerance,low,yes,"[AI-drafted] Line 1 billed 155 vs received 154 (0.65%, 12.23); QM-2; gross 5164.28 above 2500 so human approval (G-1)"

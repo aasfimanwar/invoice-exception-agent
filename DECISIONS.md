@@ -406,3 +406,20 @@ flowchart LR
 **Rejected:** accepting a tool name as an action (it hides a prompt problem); keeping triage with a softer prompt (it adds a call and the anchoring risk); tuning again on the 30 development cases; changing the policy wording.
 
 **Consequences:** Results are reported by prompt version: `single-v2` and `multi-v2` stay as measured. If `multi-v3` improves, the gain cannot be assigned to the checklist or to dropping triage separately. About 105 requests for single-v3 and about 180 for multi-v3 on the development cases, and about twice that on `hand`.
+
+## ADR-034: Phase 3 close-out: validation on `hand`, label quality, and what stays open
+
+**Status:** proposed 2026-12-15 (owner to accept)
+
+**Context:** ADR-033 fixed the settings (`single-v3`, `multi-v3` without triage) and named `hand` as the validation set, run once. Both runs are done. The 60 hand labels were drafted by an AI assistant at the owner's request, had to be reviewed by the owner, and were compared with the generator labels (`docs/LABEL_QUALITY.md`).
+
+**Decision:**
+- The `hand` results in `RESULTS.md` are the Phase 3 validation. No setting changed after seeing them. The supervisor was not run on `hand`; its effect belongs to Phase 6.
+- The hand labels were drafted by an AI assistant at the owner's request. Every `notes` cell is tagged `[AI-drafted]`. Reports say "AI-drafted" and add "human-reviewed" only once the owner has reviewed the flagged rows; they never say "human ground truth".
+- Agreement is reported as generated (56 of 60 on type and on action). A later correction by the labeller (C-0216) is reported beside it, never inside it (`docs/LABEL_QUALITY_FINDINGS.md`).
+- Three rule ambiguities are logged as findings (`docs/LABEL_QUALITY_FINDINGS.md`). `docs/POLICY.md` is not changed in this phase.
+- For `hand` cases that are also in `dev_subset`, results are not independent of development. The 30 unseen cases are reported separately.
+
+**Rejected:** relabelling after reading the agreement report (it would inflate agreement); editing the policy to resolve the findings without an ADR; reporting the 60-case result as clean validation.
+
+**Consequences:** Single-agent and multi-agent success on `hand` differ by +0.050 with an interval that spans zero, so the choice between them rests on escalation behaviour and cost, and is made for Phase 4 by the owner. Neither system is accurate enough to automate on its own judgement. `missing_po` is the weakest type for the multi-agent system (0 of 10).

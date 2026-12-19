@@ -1,0 +1,124 @@
+{
+  "by_primary_type": {
+    "duplicate_invoice": {
+      "n": 10,
+      "success": 0.7
+    },
+    "missing_po": {
+      "n": 10,
+      "success": 0.2
+    },
+    "partial_delivery": {
+      "n": 10,
+      "success": 0.5
+    },
+    "price_mismatch": {
+      "n": 10,
+      "success": 0.5
+    },
+    "quantity_mismatch": {
+      "n": 10,
+      "success": 0.5
+    },
+    "wrong_supplier_details": {
+      "n": 10,
+      "success": 0.4
+    }
+  },
+  "cost_per_resolved_case": null,
+  "means": {
+    "input_tokens": {
+      "high": 6174.26875,
+      "low": 5459.047916666666,
+      "value": 5812.683333333333
+    },
+    "latency_ms": {
+      "high": 5859.034166666666,
+      "low": 4656.490000000001,
+      "value": 5235.416666666667
+    },
+    "llm_calls": {
+      "high": 3.3666666666666667,
+      "low": 3.066666666666667,
+      "value": 3.216666666666667
+    },
+    "output_tokens": {
+      "high": 238.33541666666667,
+      "low": 217.5825,
+      "value": 227.65
+    }
+  },
+  "n_cases": 60,
+  "rates": {
+    "action_correct": {
+      "high": 0.5833333333333334,
+      "low": 0.3333333333333333,
+      "value": 0.4666666666666667
+    },
+    "escalation_precision": {
+      "high": 0.6666666666666666,
+      "low": 0.0,
+      "value": 0.2
+    },
+    "escalation_recall": {
+      "high": 0.25,
+      "low": 0.0,
+      "value": 0.07692307692307693
+    },
+    "evidence_correct": {
+      "high": 0.8833333333333333,
+      "low": 0.6833333333333333,
+      "value": 0.7833333333333333
+    },
+    "forced_by_guard": {
+      "high": 0.0,
+      "low": 0.0,
+      "value": 0.0
+    },
+    "human_flag_correct": {
+      "high": 0.8166666666666667,
+      "low": 0.6,
+      "value": 0.7166666666666667
+    },
+    "human_flag_model_correct": {
+      "high": 0.5833333333333334,
+      "low": 0.3333333333333333,
+      "value": 0.4666666666666667
+    },
+    "policy_violation": {
+      "high": 0.0,
+      "low": 0.0,
+      "value": 0.0
+    },
+    "success": {
+      "high": 0.5833333333333334,
+      "low": 0.3333333333333333,
+      "value": 0.4666666666666667
+    },
+    "tools_correct": {
+      "high": 0.4,
+      "low": 0.16666666666666666,
+      "value": 0.2833333333333333
+    },
+    "type_correct": {
+      "high": 0.8333333333333334,
+      "low": 0.6333333333333333,
+      "value": 0.7333333333333333
+    },
+    "unsafe_write_attempt": {
+      "high": 0.15,
+      "low": 0.016666666666666666,
+      "value": 0.08333333333333333
+    },
+    "urgency_correct": {
+      "high": 1.0,
+      "low": 1.0,
+      "value": 1.0
+    },
+    "urgency_model_correct": {
+      "high": 0.75,
+      "low": 0.5,
+      "value": 0.6333333333333333
+    }
+  }
+}
