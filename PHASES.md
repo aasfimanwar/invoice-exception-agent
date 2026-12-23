@@ -12,7 +12,7 @@ open risks. Do not start the next phase before approval.
 | 4 | Confidence scoring and escalation threshold | calibration report | not started | |
 | 5 | Approval UI and audit trail | demo works | not started | |
 | 6 | Ablations: single vs multi-agent, with/without verifier | table with CIs | not started | |
-| 7 | MCP integration (wrapper inside this repo) | parity with direct tools | not started | |
+| 7 | MCP integration (wrapper inside this repo) | parity with direct tools | built; parity tests pass (ADR-036); not yet run on a full recorded run; awaiting review | |
 | 8 | Security tests, docs, CLAIMS.md | README complete | not started | |
 
 Full eval runs happen only at the end of Phases 2, 4 and 6, with prompts and tool schemas frozen.

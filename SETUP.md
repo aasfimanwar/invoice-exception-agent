@@ -169,3 +169,20 @@ affects requests between the development runs and these (about twice the request
 
 Raising `daily_fraction` in `config/provider_limits.json` from 0.5 to 0.8 allows about 400 requests
 a day instead of 250; the risk is reaching the provider's real limit.
+
+## Phase 7: MCP wrapper
+
+Install the new dependency with `uv sync`. The server speaks MCP over stdio for one case:
+
+```powershell
+uv run python scripts/mcp_server.py --case C-0002
+```
+
+It reads and writes MCP messages on stdin and stdout, so run it from a client, not by hand.
+Replay the saved tool calls of a recorded run through both layers (no model calls, no quota):
+
+```powershell
+uv run python scripts/mcp_parity.py --runs p4-multi-dev
+```
+
+The report is written to `runs/<run id>/mcp_parity.md`.

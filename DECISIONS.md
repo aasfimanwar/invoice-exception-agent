@@ -423,3 +423,20 @@ flowchart LR
 **Rejected:** relabelling after reading the agreement report (it would inflate agreement); editing the policy to resolve the findings without an ADR; reporting the 60-case result as clean validation.
 
 **Consequences:** Single-agent and multi-agent success on `hand` differ by +0.050 with an interval that spans zero, so the choice between them rests on escalation behaviour and cost, and is made for Phase 4 by the owner. Neither system is accurate enough to automate on its own judgement. `missing_po` is the weakest type for the multi-agent system (0 of 10).
+
+## ADR-036: Phase 7: MCP wrapper over the tool layer (stdio only)
+
+**Status:** proposed 2026-12-23 (owner to accept)
+
+**Context:** ADR-007 asks for a thin MCP wrapper inside this repo with parity tests against the direct tools. `ToolLayer` already is the protocol the agents use.
+
+**Decision:**
+- `invoice_agent/mcp_tools.py` builds an MCP server around any `ToolLayer`: the same nine tools, descriptions and input schemas (`ToolSpec.to_mcp()`), with read-only hints on the read tools. The layer validates arguments and applies the policy gate (G-1 to G-4), so a write over MCP is gated exactly like a direct write. The SDK does not validate arguments, so error results stay identical.
+- Transport is stdio (`scripts/mcp_server.py --case <id>`, one case per server, locked test cases refused) or in-process. There is no network port.
+- `McpToolLayer` implements `ToolLayer` over an MCP client. It refuses to connect if the server's tool list differs from the local specs.
+- Parity is tested by running the same calls through both layers and comparing every result, the outbox and the audit trail (`tests/test_mcp_parity.py`), and by replaying the saved tool calls of a recorded run (`scripts/mcp_parity.py`, no model calls).
+- The `mcp` package is pinned to 2.3.0 (released 2026-10-02, at least two weeks old when added).
+
+**Rejected:** HTTP transports (a network port for no benefit here); letting the SDK generate schemas from type hints (they would not match the existing schemas); depending on the unbuilt Project 4 servers (ADR-007).
+
+**Consequences:** Parity is shown at the tool-call level. The agents still run on the direct layer; running a full agent through `McpToolLayer` is not done, because the single agent is typed to `MockToolLayer` and the evaluator reads the layer's outbox and audit directly. Revisit if an agent run through MCP is needed.
