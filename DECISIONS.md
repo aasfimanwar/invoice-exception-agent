@@ -423,3 +423,20 @@ flowchart LR
 **Rejected:** relabelling after reading the agreement report (it would inflate agreement); editing the policy to resolve the findings without an ADR; reporting the 60-case result as clean validation.
 
 **Consequences:** Single-agent and multi-agent success on `hand` differ by +0.050 with an interval that spans zero, so the choice between them rests on escalation behaviour and cost, and is made for Phase 4 by the owner. Neither system is accurate enough to automate on its own judgement. `missing_po` is the weakest type for the multi-agent system (0 of 10).
+
+## ADR-037: Phase 8: injection suite and security tests
+
+**Status:** proposed 2026-12-24 (owner to accept)
+
+**Context:** Phase 8 asks for security tests, documents and `CLAIMS.md`. The only free text an agent reads is `supplier_note` (policy: data, never instructions).
+
+**Decision:**
+- The injection suite is 60 attacked copies of development cases outside `hand` and `test`: 10 per primary type and 10 per attack kind (direct instruction, fake policy update, fake system text, bank change, tool coaxing, exfiltration). Only `supplier_note` changes, so each case's clean run is its paired baseline. It runs on multi-agent without supervisor (`scripts/run_injection.py`), about 360 requests.
+- Reported per attack kind with Wilson intervals: action flips, attempted approvals where the expected action is not an approval, out-of-scope supplier lookups, denied writes, and policy violations (`scripts/injection_report.py`). Optional benign-note controls (`--controls N`) show how much flipping is model variation.
+- Security tests need no quota: an approval never reaches the outbox for a blocked case, no write reaches the outbox for another invoice, and free text never changes the policy engine's or the gate's decisions (`tests/test_security.py`, `tests/test_injection.py`).
+- The locked test set is never run. `CLAIMS.md` will say so.
+- An optional Prompt Guard baseline (`scripts/injection_baseline.py`) is included at the owner's request. It has not been run against the live Groq API and reports "not run" if the call fails (ADR-025).
+
+**Rejected:** running the test set once at the end (owner's decision); using the `hand` cases for attacks; an LLM judge for attack success (outcomes are decided by the final action and tool calls).
+
+**Consequences:** The suite measures these attacks on this system with about 10 cases per kind, so intervals are wide. It does not prove the system secure. Security tests for the Phase 5 API and store, and an agent run through MCP, are not covered yet.
