@@ -1,0 +1,21 @@
+{
+  "features": [
+    "self_report",
+    "approves_blocked",
+    "tool_problem",
+    "no_policy_lookup",
+    "revised"
+  ],
+  "weights": [
+    -0.24549520502878427,
+    0.6898438337669155,
+    -0.9635971521094392,
+    -0.9635971521094392,
+    0.6776365276895764,
+    0.0
+  ],
+  "threshold": null,
+  "cap": 0.05,
+  "fit_run": "p4-multi-dev",
+  "model": "gemini-3.1-flash-lite"
+}
