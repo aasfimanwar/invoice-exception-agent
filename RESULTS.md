@@ -29,6 +29,7 @@ Measured on the target machine (Windows, 8 GB RAM, Docker/WSL2 capped at about 3
 | p3c-multi-dev30 | 3 | LITE | multi-v3 with supervisor, gemini-3.1-flash-lite | none | 30 | see `runs/usage.jsonl` | 2026-12-15 |
 | p3c-single-hand | 3 | LITE | single-v3, gemini-3.1-flash-lite | none | 60 | see `runs/usage.jsonl` | 2026-12-15 |
 | p3c-multi-nosup-hand | 3 | LITE | multi-v3 without supervisor, gemini-3.1-flash-lite | none | 60 | see `runs/usage.jsonl` | 2026-12-15 |
+| p4-multi-dev | 4 | LITE | multi-v3 without supervisor, gemini-3.1-flash-lite | none | 205 | see `runs/usage.jsonl` | 2026-12-20 to 2026-12-22 |
 
 ## Phase 3 results
 
@@ -99,3 +100,24 @@ the resolver chose the right action in 31 of 60, in 25 of the 52 cases with the 
 of 8 cases where the investigator reported another type.
 
 The supervisor was not run on `hand`. Its effect is measured in Phase 6.
+
+## Phase 4 results: confidence score and automation threshold
+
+System: multi-agent without supervisor (`p4-multi-dev`, all 205 dev cases; task success 0.566 against generator labels, 0 policy violations). The confidence score is a logistic model over one extra model request per case (the model's own rating of its decision) and four code signals. Cap: at most 5% wrong among automated cases, fixed before the run. Full tables: `runs/p4-multi-dev/calibration.md` and `calibration_check.md`.
+
+| Step | Cases | Eligible to automate | Automated | Threshold | Brier score |
+|---|---|---|---|---|---|
+| Fit on dev cases outside `hand` (in-sample) | 145 | 77 | 0 | none | 0.220 |
+| Check on `hand`, against the hand labels | 60 | 37 | 0 | none | 0.257 |
+
+Score bins (accuracy of the multi-agent action in each bin):
+
+| Score | Fit: cases | Fit: accuracy | `hand`: cases | `hand`: accuracy |
+|---|---|---|---|---|
+| 0.0 to 0.2 | 8 | 0.000 | 2 | 0.000 |
+| 0.4 to 0.6 | 18 | 0.278 | 14 | 0.500 |
+| 0.6 to 0.8 | 119 | 0.672 | 44 | 0.477 |
+
+Derived from the tables above (not a separate run): always predicting the average accuracy gives a Brier score of 0.243 on the fit set and 0.249 on `hand`. The score is slightly better than that in-sample and not better on `hand`. Accuracy on `hand` against the hand labels is 28 of 60; against the generator labels the same run scored 31 of 60. The three-case difference is C-0115, C-0132 and C-0185, where the AI-drafted hand labels differ from the generator (`docs/LABEL_QUALITY_FINDINGS.md`).
+
+Reading: with these signals the system cannot separate its right decisions from its wrong ones well enough for any automation at a 5% error cap. All cases are routed to human approval. The cap and the signals were not changed after the `hand` check.

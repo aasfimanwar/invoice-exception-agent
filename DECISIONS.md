@@ -426,7 +426,7 @@ flowchart LR
 
 ## ADR-035: Phase 4 and 5 built together (confidence score, approval queue and UI)
 
-**Status:** proposed 2026-12-15 (owner to accept)
+**Status:** proposed 2026-12-15 (owner to accept); calibration result recorded 2026-12-24
 
 **Context:** The owner asked for Phases 4 and 5 to be built together, ahead of Phase 3 approval, to save time. No agent prompt, tool or policy code is changed, so Phase 3 recordings still replay.
 
@@ -436,3 +436,5 @@ flowchart LR
 - Phase 5 adds a SQLite queue, outbox and append-only audit trail (triggers refuse updates and deletes), a local JSON API on 127.0.0.1 and a React and TypeScript UI. The approver picker is a demo control, not authentication. The policy gate still decides which actions an approver may choose.
 
 **Consequences:** Calibration needs the chosen system recorded on the dev cases outside `hand`, which takes several quota windows. Until then the score is untested on real model output. Hand-check results include 30 cases that were also development cases, and are reported separately from the 30 unseen cases.
+
+**Result (calibration, 2026-12-24):** The system calibrated was multi-agent without supervisor (`p4-multi-dev`, 205 dev cases). Fitted on the 145 dev cases outside `hand`, 77 were eligible to automate and no threshold kept the share of wrong automated actions at or below 5%, so the threshold is none and nothing is automated. Checked on the 60 `hand` cases against the hand labels, 37 were eligible and none were automated. The score barely beats always predicting the average on dev (Brier 0.220 against 0.243) and does not on `hand` (0.257 against 0.249). No score exceeded 0.8. The cap was not loosened and no features were added after seeing the `hand` check, which would turn `hand` into a tuning set. Every case therefore goes to a person for approval, which is what the queue does when the threshold is none. Details: the Phase 4 section of `RESULTS.md`.
