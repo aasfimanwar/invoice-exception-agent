@@ -11,7 +11,7 @@ open risks. Do not start the next phase before approval.
 | 3 | Multi-agent graph with checkpointing and tracing | tests pass | built; v3 recorded on `dev_subset` and validated once on `hand` (ADR-034); label quality in `docs/LABEL_QUALITY.md`; awaiting review | |
 | 4 | Confidence scoring and escalation threshold | calibration report | built and calibrated on dev outside `hand`, checked on `hand`: no threshold meets the 5% cap, nothing is automated (ADR-035); awaiting review | |
 | 5 | Approval UI and audit trail | demo works | built (queue, audit trail, API, UI); build and unit tests pass; owner click-through of approve and reject not yet reported; awaiting review | |
-| 6 | Ablations: single vs multi-agent, with/without verifier | table with CIs | not started | |
+| 6 | Ablations: single vs multi-agent, with/without verifier | table with CIs | run once on `hand` (single, multi without supervisor, multi with supervisor); table in `docs/PHASE6_ABLATIONS.md`; awaiting review | |
 | 7 | MCP integration (wrapper inside this repo) | parity with direct tools | not started | |
 | 8 | Security tests, docs, CLAIMS.md | README complete | not started | |
 
