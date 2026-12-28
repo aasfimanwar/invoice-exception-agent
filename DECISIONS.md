@@ -484,3 +484,13 @@ flowchart LR
 **Rejected:** adding a prompt instruction or note filter and re-running the same attacks (it would fit the fix to the suite); relabelling `bank_change` cases so that `raise_dispute` counts as correct.
 
 **Consequences:** Untrusted notes can change decisions. A later fix needs new attack wordings to evaluate it, and a policy rule for bank change requests made in free text.
+
+## ADR-039: Groq is a known limitation
+
+**Status:** proposed 2026-12-28 (owner to accept)
+
+**Context:** The Groq probe for `openai/gpt-oss-120b` failed with HTTP 400 on the step protocol and the long prompt (ADR-025). A retry without JSON mode was added but has not been tested against the real API.
+
+**Decision:** Stop work on Groq. Report no results from it: no second provider, no alternate system under test and no LLM judge. The optional Prompt Guard baseline stays in the repo as not run.
+
+**Consequences:** All model results come from one model, so nothing is known about how they carry over to another. The judge and second-provider plans from Phase 0 are not delivered.

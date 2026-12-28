@@ -1,60 +1,77 @@
 # Invoice and Order Exception Resolution Agent
 
-A multi-agent system that triages, investigates, proposes a resolution and escalates when
-unsure, for finance and operations exceptions. **All data is synthetic.** Built as a portfolio
-project with evaluation, observability, cost control and security as first-class parts.
+A LangGraph agent system that investigates invoice exceptions, proposes a resolution under a written policy, and leaves the decision to a person when required. **All data is synthetic.** A portfolio project focused on evaluation, safety controls and honest reporting.
 
-Status: **Phases 0 and 1 approved. Phase 2 infrastructure (provider layer, single agent, evaluation harness) built against fake providers. No live model has been run, so there are no results yet.**
-See [PHASES.md](PHASES.md).
+**Bottom line:** the system is not accurate enough to act on its own. Task success is about 0.5, and no confidence threshold met the 5% error cap, so every case goes to human approval.
 
-## Problem
+## The problem
 
-Accounts-payable teams spend time on invoice exceptions: price mismatch, missing purchase
-order, duplicate invoice, wrong supplier details, quantity mismatch, partial delivery. Each has
-a policy answer, but evidence is messy and some cases are genuinely ambiguous. The system must
-resolve the clear ones safely and hand the rest to a person, and it must prove how well it does
-that.
+Accounts-payable exceptions: price mismatch, quantity mismatch, missing purchase order, duplicate invoice, wrong supplier details and partial delivery.
 
-## Architecture (planned)
+## How it works
 
 ```mermaid
 flowchart LR
-  I[Exception case] --> T[Triage<br/>type + urgency]
-  T --> V[Investigator]
-  V -->|read tools| TL[(PO lookup<br/>Invoice store<br/>Supplier records<br/>Policy retrieval)]
-  V --> R[Resolver<br/>draft action]
-  R --> S[Supervisor<br/>policy, confidence, cost]
-  S -->|gate passes and confident| W[Write action<br/>idempotent]
-  S -->|below threshold or policy-mandated| H[Human approval UI<br/>audit trail]
-  H --> W
-  CP[(SQLite checkpointer)] -.-> V
-  OT[OpenTelemetry to Langfuse] -.-> T
+  C[Exception case] --> I[Investigator]
+  I -->|read tools| T[(POs, invoices,<br/>suppliers, policy)]
+  I --> R[Resolver]
+  R -.->|optional| S[Supervisor]
+  R --> G{Policy gate in code}
+  S -.-> G
+  G --> Q[Approval queue<br/>audit trail]
+  Q --> O[Outbox]
 ```
 
-## Run
-
-Not available yet. The one-command run is added in a later phase. Today you can run the
-checks: see [SETUP.md](SETUP.md).
+- LangGraph state machine with SQLite checkpoints. Writes go through a deterministic policy gate.
+- LLM calls are recorded, so saved runs replay without an API key.
+- Model used for all results: `gemini-3.1-flash-lite`.
+- Approval UI: React 18 and TypeScript, built with Vite. API: Python standard library. Storage: SQLite.
+- The tool layer is also exposed through an MCP server (stdio only).
 
 ## Results
 
-No results yet. Results tables with confidence intervals will appear in
-[RESULTS.md](RESULTS.md) and be copied here, using only numbers produced by runs.
+60 cases (`hand` split), one run per case, scored against generator labels.
 
-## Limitations (known at Phase 0)
+| Measure | Single agent | Multi-agent | Multi-agent with supervisor |
+|---|---|---|---|
+| Task success | 0.467 | 0.517 | 0.533 |
+| Primary type correct | 0.733 | 0.867 | 0.867 |
+| Escalation recall | 0.077 | 0.385 | 0.538 |
+| Escalation precision | 0.200 | 0.455 | 0.350 |
+| LLM calls per case | 3.2 | 5.75 | 7.9 |
+| Policy violations | 0 | 0 | 0 |
 
-- Synthetic data only; real invoices are messier in ways the generator will not capture.
-- Free-tier quotas limit how often full evaluations can run (see [docs/QUOTAS.md](docs/QUOTAS.md)).
-- Generator labels and the runtime gate share one policy engine (ADR-001); hand labels audit this.
+- The differences in task success are not statistically significant. Multi-agent is better at identifying the primary type (+0.133, 95% interval +0.033 to +0.233).
+- On the 30 cases not used in development: 12, 16 and 16 of 30.
+- Details: [RESULTS.md](RESULTS.md) and [docs/PHASE6_ABLATIONS.md](docs/PHASE6_ABLATIONS.md).
 
-## Cost and latency
+**Confidence score.** Brier score 0.220 on the fit set (baseline 0.243) and 0.257 on `hand` (baseline 0.249), so it was no better than the baseline on unseen data.
 
-Pending. Cost will be reported as notional cost at list price (ADR-010).
+**Prompt injection.** 60 attacked cases: 0 policy violations and no flip into an approval, but 18 decisions changed (benign controls: 0 of 12). A fake bank-change note flipped 8 of 10. See [docs/PHASE8_RESULTS.md](docs/PHASE8_RESULTS.md).
+
+## Reproduce a result
+
+Needs Python 3.12 and [uv](https://docs.astral.sh/uv/). No API key or quota is used.
+
+```powershell
+uv sync --group dev
+uv run pytest
+uv run python scripts/run_eval.py --system multi --no-triage --no-supervisor --provider gemini --model gemini-3.1-flash-lite --split hand --mode replay --run-id my-replay
+```
+
+Setup details and other commands: [SETUP.md](SETUP.md).
+
+## Limitations
+
+- Synthetic data only. Real invoices are messier.
+- Generator labels and the runtime gate share one policy engine. The 60 hand labels were AI-drafted at the owner's request, so they are not human ground truth ([docs/LABEL_QUALITY.md](docs/LABEL_QUALITY.md)).
+- One model, one run per case. No second provider or LLM judge results (ADR-025, ADR-039).
+- The locked test set has not been run.
+- The approval UI has no login: the approver picker is a demo control.
+- Cost is not recorded.
 
 ## Documents
 
-[DECISIONS.md](DECISIONS.md) · [RESULTS.md](RESULTS.md) · [LEARNINGS.md](LEARNINGS.md) ·
-[CLAIMS.md](CLAIMS.md) · [docs/TAXONOMY.md](docs/TAXONOMY.md) · [docs/POLICY.md](docs/POLICY.md) ·
-[docs/PROJECT_RULES.md](docs/PROJECT_RULES.md)
+[DECISIONS.md](DECISIONS.md) · [CLAIMS.md](CLAIMS.md) · [PHASES.md](PHASES.md) · [docs/TAXONOMY.md](docs/TAXONOMY.md) · [docs/POLICY.md](docs/POLICY.md)
 
 Licence: MIT.
