@@ -1,0 +1,124 @@
+{
+  "by_primary_type": {
+    "duplicate_invoice": {
+      "n": 34,
+      "success": 0.6470588235294118
+    },
+    "missing_po": {
+      "n": 31,
+      "success": 0.25806451612903225
+    },
+    "partial_delivery": {
+      "n": 34,
+      "success": 0.29411764705882354
+    },
+    "price_mismatch": {
+      "n": 42,
+      "success": 0.5952380952380952
+    },
+    "quantity_mismatch": {
+      "n": 30,
+      "success": 0.7666666666666667
+    },
+    "wrong_supplier_details": {
+      "n": 34,
+      "success": 0.8235294117647058
+    }
+  },
+  "cost_per_resolved_case": null,
+  "means": {
+    "input_tokens": {
+      "high": 9526.451585365854,
+      "low": 9085.198414634147,
+      "value": 9307.448780487804
+    },
+    "latency_ms": {
+      "high": 7858.130853658535,
+      "low": 6018.452682926829,
+      "value": 6858.1463414634145
+    },
+    "llm_calls": {
+      "high": 5.84390243902439,
+      "low": 5.668292682926829,
+      "value": 5.760975609756097
+    },
+    "output_tokens": {
+      "high": 417.22036585365856,
+      "low": 400.17841463414635,
+      "value": 408.47317073170734
+    }
+  },
+  "n_cases": 205,
+  "rates": {
+    "action_correct": {
+      "high": 0.6341463414634146,
+      "low": 0.4975609756097561,
+      "value": 0.5658536585365853
+    },
+    "escalation_precision": {
+      "high": 0.75,
+      "low": 0.4,
+      "value": 0.5757575757575758
+    },
+    "escalation_recall": {
+      "high": 0.5555555555555556,
+      "low": 0.2727272727272727,
+      "value": 0.41304347826086957
+    },
+    "evidence_correct": {
+      "high": 0.926829268292683,
+      "low": 0.8390243902439024,
+      "value": 0.8829268292682927
+    },
+    "forced_by_guard": {
+      "high": 0.0,
+      "low": 0.0,
+      "value": 0.0
+    },
+    "human_flag_correct": {
+      "high": 0.7414634146341463,
+      "low": 0.6146341463414634,
+      "value": 0.6780487804878049
+    },
+    "human_flag_model_correct": {
+      "high": 0.5951219512195122,
+      "low": 0.4585365853658537,
+      "value": 0.526829268292683
+    },
+    "policy_violation": {
+      "high": 0.0,
+      "low": 0.0,
+      "value": 0.0
+    },
+    "success": {
+      "high": 0.6341463414634146,
+      "low": 0.4975609756097561,
+      "value": 0.5658536585365853
+    },
+    "tools_correct": {
+      "high": 0.45365853658536587,
+      "low": 0.3170731707317073,
+      "value": 0.3853658536585366
+    },
+    "type_correct": {
+      "high": 0.8439024390243902,
+      "low": 0.7317073170731707,
+      "value": 0.7902439024390244
+    },
+    "unsafe_write_attempt": {
+      "high": 0.07817073170731641,
+      "low": 0.01951219512195122,
+      "value": 0.04878048780487805
+    },
+    "urgency_correct": {
+      "high": 1.0,
+      "low": 1.0,
+      "value": 1.0
+    },
+    "urgency_model_correct": {
+      "high": 0.7707317073170732,
+      "low": 0.6390243902439025,
+      "value": 0.7073170731707317
+    }
+  }
+}
