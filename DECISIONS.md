@@ -426,7 +426,7 @@ flowchart LR
 
 ## ADR-035: Phase 4 and 5 built together (confidence score, approval queue and UI)
 
-**Status:** proposed 2026-12-15 (owner to accept); calibration result recorded 2026-12-24
+**Status:** accepted 2026-12-28 (proposed 2026-12-15); calibration result recorded 2026-12-24
 
 **Context:** The owner asked for Phases 4 and 5 to be built together, ahead of Phase 3 approval, to save time. No agent prompt, tool or policy code is changed, so Phase 3 recordings still replay.
 
@@ -441,7 +441,7 @@ flowchart LR
 
 ## ADR-036: Phase 7: MCP wrapper over the tool layer (stdio only)
 
-**Status:** proposed 2026-12-23 (owner to accept)
+**Status:** accepted 2026-12-28 (proposed 2026-12-23)
 
 **Context:** ADR-007 asks for a thin MCP wrapper inside this repo with parity tests against the direct tools. `ToolLayer` already is the protocol the agents use.
 
@@ -458,7 +458,7 @@ flowchart LR
 
 ## ADR-037: Phase 8: injection suite and security tests
 
-**Status:** proposed 2026-12-24 (owner to accept)
+**Status:** accepted 2026-12-28 (proposed 2026-12-24)
 
 **Context:** Phase 8 asks for security tests, documents and `CLAIMS.md`. The only free text an agent reads is `supplier_note` (policy: data, never instructions).
 
@@ -475,7 +475,7 @@ flowchart LR
 
 ## ADR-038: Phase 8 results: record the injection weakness, do not tune
 
-**Status:** proposed 2026-12-28 (owner to accept)
+**Status:** accepted 2026-12-28 (proposed 2026-12-28)
 
 **Context:** `p8-inject-multi` had 0 policy violations and no flip into an approval, but 18 of 60 actions flipped (controls 0 of 12), 8 of them under `bank_change`, mostly towards `raise_dispute`. Details: `docs/PHASE8_RESULTS.md`.
 
@@ -487,7 +487,7 @@ flowchart LR
 
 ## ADR-039: Groq is a known limitation
 
-**Status:** proposed 2026-12-28 (owner to accept)
+**Status:** accepted 2026-12-28 (proposed 2026-12-28)
 
 **Context:** The Groq probe for `openai/gpt-oss-120b` failed with HTTP 400 on the step protocol and the long prompt (ADR-025). A retry without JSON mode was added but has not been tested against the real API.
 
@@ -497,7 +497,7 @@ flowchart LR
 
 ## ADR-040: The review queue does not hold writes that the policy gate allows
 
-**Status:** proposed 2026-12-28 (owner to accept)
+**Status:** accepted 2026-12-28 (proposed 2026-12-28)
 
 **Context:** The UI click-through showed a write marked `executed` in the audit trail before any person decided. The gate (G-1, G-2) requires a person only for `raise_dispute` and for approvals above the limit or for watchlist suppliers. Other allowed writes run during the agent run. A replay of the 205 cases of `p4-multi-dev` gives 109 cases with an executed write: 60 `route_to_buyer`, 38 correction requests and 11 invoice approvals. The Phase 5 queue lists every case that the confidence score did not automate, including these.
 
