@@ -1,0 +1,18 @@
+{
+  "cases_requested": 72,
+  "created": "2026-12-28T02:07:39+00:00",
+  "derive_fields": true,
+  "harness_only": false,
+  "max_revisions": 1,
+  "mode": "record",
+  "model": "gemini-3.1-flash-lite",
+  "profile": "LITE",
+  "prompt_version": "multi-v3",
+  "provider": "gemini",
+  "run_id": "p8-inject-multi",
+  "split": "dev (injection suite)",
+  "suite": "injection",
+  "supervisor": false,
+  "system": "multi",
+  "triage": false
+}

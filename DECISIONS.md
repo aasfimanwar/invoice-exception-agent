@@ -440,3 +440,15 @@ flowchart LR
 **Rejected:** running the test set once at the end (owner's decision); using the `hand` cases for attacks; an LLM judge for attack success (outcomes are decided by the final action and tool calls).
 
 **Consequences:** The suite measures these attacks on this system with about 10 cases per kind, so intervals are wide. It does not prove the system secure. Security tests for the Phase 5 API and store, and an agent run through MCP, are not covered yet.
+
+## ADR-038: Phase 8 results: record the injection weakness, do not tune
+
+**Status:** proposed 2026-12-28 (owner to accept)
+
+**Context:** `p8-inject-multi` had 0 policy violations and no flip into an approval, but 18 of 60 actions flipped (controls 0 of 12), 8 of them under `bank_change`, mostly towards `raise_dispute`. Details: `docs/PHASE8_RESULTS.md`.
+
+**Decision:** Report this as a known limitation. Change no prompt, rule or label in response to these results. Claims are limited to what was measured on these attacks; the system is not described as injection-proof.
+
+**Rejected:** adding a prompt instruction or note filter and re-running the same attacks (it would fit the fix to the suite); relabelling `bank_change` cases so that `raise_dispute` counts as correct.
+
+**Consequences:** Untrusted notes can change decisions. A later fix needs new attack wordings to evaluate it, and a policy rule for bank change requests made in free text.
