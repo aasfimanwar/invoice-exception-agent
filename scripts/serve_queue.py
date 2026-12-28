@@ -41,13 +41,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, {"error": "refused"})
             return
         try:
-            length = min(int(self.headers.get("Content-Length", "0")), 10_000)
+            length = max(0, min(int(self.headers.get("Content-Length", "0")), 10_000))
             b = json.loads(self.rfile.read(length))
+            if not isinstance(b["approve"], bool):
+                raise ValueError("approve must be true or false")
             STORE.decide(
                 str(b["case_id"]),
                 approver=str(b["approver"]),
                 tier=str(b["tier"]),
-                approve=b["approve"] is True,
+                approve=b["approve"],
                 action=str(b["action"]),
                 reason=str(b["reason"]),
             )

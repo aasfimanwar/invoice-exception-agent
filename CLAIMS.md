@@ -11,6 +11,7 @@ Every claim that may go on a resume, with evidence. No evidence, no claim. All d
 | Built an approval queue with tier limits and an append-only audit trail, with a React and TypeScript UI | `src/invoice_agent/store.py`, `tests/test_store.py`, `ui/` | Supported; owner click-through 2026-12-28 (tier refusal, approve, reject, audit trail). The queue records decisions; it does not hold the agent's writes (ADR-040) |
 | Wrapped the tool layer in an MCP server; 941 replayed calls from 205 cases gave 0 differences | `runs/p4-multi-dev/mcp_parity.md`; ADR-036 | Supported at tool-call level |
 | Ran a 60-case prompt-injection suite with benign controls and reported a weakness found | `docs/PHASE8_RESULTS.md`; `runs/p8-inject-multi/`; ADR-038 | Supported |
+| The local approval API refuses bad hosts, content types, payloads, tiers and actions | `tests/test_api_security.py` | Supported for these cases; there is no authentication |
 | Saved runs replay without model calls | `recordings/`; `scripts/run_eval.py --mode replay` | Supported |
 
 ## Do not claim

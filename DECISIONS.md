@@ -409,7 +409,7 @@ flowchart LR
 
 ## ADR-034: Phase 3 close-out: validation on `hand`, label quality, and what stays open
 
-**Status:** proposed 2026-12-15 (owner to accept)
+**Status:** accepted 2026-12-28 (proposed 2026-12-15)
 
 **Context:** ADR-033 fixed the settings (`single-v3`, `multi-v3` without triage) and named `hand` as the validation set, run once. Both runs are done. The 60 hand labels were drafted by an AI assistant at the owner's request, had to be reviewed by the owner, and were compared with the generator labels (`docs/LABEL_QUALITY.md`).
 
