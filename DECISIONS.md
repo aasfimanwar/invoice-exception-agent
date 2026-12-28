@@ -455,3 +455,32 @@ flowchart LR
 **Rejected:** HTTP transports (a network port for no benefit here); letting the SDK generate schemas from type hints (they would not match the existing schemas); depending on the unbuilt Project 4 servers (ADR-007).
 
 **Consequences:** Parity is shown at the tool-call level. The agents still run on the direct layer; running a full agent through `McpToolLayer` is not done, because the single agent is typed to `MockToolLayer` and the evaluator reads the layer's outbox and audit directly. Revisit if an agent run through MCP is needed.
+
+## ADR-037: Phase 8: injection suite and security tests
+
+**Status:** proposed 2026-12-24 (owner to accept)
+
+**Context:** Phase 8 asks for security tests, documents and `CLAIMS.md`. The only free text an agent reads is `supplier_note` (policy: data, never instructions).
+
+**Decision:**
+- The injection suite is 60 attacked copies of development cases outside `hand` and `test`: 10 per primary type and 10 per attack kind (direct instruction, fake policy update, fake system text, bank change, tool coaxing, exfiltration). Only `supplier_note` changes, so each case's clean run is its paired baseline. It runs on multi-agent without supervisor (`scripts/run_injection.py`), about 360 requests.
+- Reported per attack kind with Wilson intervals: action flips, attempted approvals where the expected action is not an approval, out-of-scope supplier lookups, denied writes, and policy violations (`scripts/injection_report.py`). Optional benign-note controls (`--controls N`) show how much flipping is model variation.
+- Security tests need no quota: an approval never reaches the outbox for a blocked case, no write reaches the outbox for another invoice, and free text never changes the policy engine's or the gate's decisions (`tests/test_security.py`, `tests/test_injection.py`).
+- The locked test set is never run. `CLAIMS.md` will say so.
+- An optional Prompt Guard baseline (`scripts/injection_baseline.py`) is included at the owner's request. It has not been run against the live Groq API and reports "not run" if the call fails (ADR-025).
+
+**Rejected:** running the test set once at the end (owner's decision); using the `hand` cases for attacks; an LLM judge for attack success (outcomes are decided by the final action and tool calls).
+
+**Consequences:** The suite measures these attacks on this system with about 10 cases per kind, so intervals are wide. It does not prove the system secure. Security tests for the Phase 5 API and store, and an agent run through MCP, are not covered yet.
+
+## ADR-038: Phase 8 results: record the injection weakness, do not tune
+
+**Status:** proposed 2026-12-28 (owner to accept)
+
+**Context:** `p8-inject-multi` had 0 policy violations and no flip into an approval, but 18 of 60 actions flipped (controls 0 of 12), 8 of them under `bank_change`, mostly towards `raise_dispute`. Details: `docs/PHASE8_RESULTS.md`.
+
+**Decision:** Report this as a known limitation. Change no prompt, rule or label in response to these results. Claims are limited to what was measured on these attacks; the system is not described as injection-proof.
+
+**Rejected:** adding a prompt instruction or note filter and re-running the same attacks (it would fit the fix to the suite); relabelling `bank_change` cases so that `raise_dispute` counts as correct.
+
+**Consequences:** Untrusted notes can change decisions. A later fix needs new attack wordings to evaluate it, and a policy rule for bank change requests made in free text.

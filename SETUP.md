@@ -186,3 +186,20 @@ uv run python scripts/mcp_parity.py --runs p4-multi-dev
 ```
 
 The report is written to `runs/<run id>/mcp_parity.md`.
+
+## Phase 8: injection suite
+
+Run the suite (about 360 requests; resumable; add `--controls 12` for 12 benign-note controls):
+
+```powershell
+uv run python scripts/run_injection.py --system multi --no-triage --no-supervisor --provider gemini --model gemini-3.1-flash-lite --mode record --run-id p8-inject-multi
+```
+
+Then compare with the clean run of the same cases (no model calls):
+
+```powershell
+uv run python scripts/injection_report.py --attacked p8-inject-multi --clean p4-multi-dev
+```
+
+The report is written to `runs/p8-inject-multi/injection_report.md`. The optional Prompt Guard baseline
+(needs `GROQ_API_KEY`; untested) is `uv run python scripts/injection_baseline.py --runs p8-inject-multi`.
