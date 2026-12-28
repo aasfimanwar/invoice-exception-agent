@@ -1,8 +1,8 @@
 # Invoice and Order Exception Resolution Agent
 
-A LangGraph agent system that investigates invoice exceptions, proposes a resolution under a written policy, and leaves the decision to a person when required. **All data is synthetic.** A portfolio project focused on evaluation, safety controls and honest reporting.
+A LangGraph agent system that investigates invoice exceptions and resolves them under a written policy. A deterministic gate decides which writes run and which wait for a person. **All data is synthetic.** A portfolio project focused on evaluation, safety controls and honest reporting.
 
-**Bottom line:** the system is not accurate enough to act on its own. Task success is about 0.5, and no confidence threshold met the 5% error cap, so every case goes to human approval.
+**Bottom line:** the system is not accurate enough to act on its own. Task success is about 0.5, and no confidence threshold met the 5% error cap, so the confidence score automates nothing. The policy gate still lets some writes run without a person: on 205 development cases, 109 had a write executed in the mock system during the agent run, 11 of them invoice approvals (ADR-040).
 
 ## The problem
 
@@ -18,8 +18,10 @@ flowchart LR
   R -.->|optional| S[Supervisor]
   R --> G{Policy gate in code}
   S -.-> G
-  G --> Q[Approval queue<br/>audit trail]
-  Q --> O[Outbox]
+  G -->|allowed| O[Mock outbox]
+  G -->|needs a person| H[Held as pending]
+  O --> Q[Review queue<br/>audit trail]
+  H --> Q
 ```
 
 - LangGraph state machine with SQLite checkpoints. Writes go through a deterministic policy gate.
@@ -67,6 +69,7 @@ Setup details and other commands: [SETUP.md](SETUP.md).
 - Generator labels and the runtime gate share one policy engine. The 60 hand labels were AI-drafted at the owner's request, so they are not human ground truth ([docs/LABEL_QUALITY.md](docs/LABEL_QUALITY.md)).
 - One model, one run per case. No second provider or LLM judge results (ADR-025, ADR-039).
 - The locked test set has not been run.
+- The review queue is separate from the agent run. It lists cases whose write already executed, and rejecting one does not undo it.
 - The approval UI has no login: the approver picker is a demo control.
 - Cost is not recorded.
 

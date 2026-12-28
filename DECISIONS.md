@@ -494,3 +494,15 @@ flowchart LR
 **Decision:** Stop work on Groq. Report no results from it: no second provider, no alternate system under test and no LLM judge. The optional Prompt Guard baseline stays in the repo as not run.
 
 **Consequences:** All model results come from one model, so nothing is known about how they carry over to another. The judge and second-provider plans from Phase 0 are not delivered.
+
+## ADR-040: The review queue does not hold writes that the policy gate allows
+
+**Status:** proposed 2026-12-28 (owner to accept)
+
+**Context:** The UI click-through showed a write marked `executed` in the audit trail before any person decided. The gate (G-1, G-2) requires a person only for `raise_dispute` and for approvals above the limit or for watchlist suppliers. Other allowed writes run during the agent run. A replay of the 205 cases of `p4-multi-dev` gives 109 cases with an executed write: 60 `route_to_buyer`, 38 correction requests and 11 invoice approvals. The Phase 5 queue lists every case that the confidence score did not automate, including these.
+
+**Decision:** Correct the documents that said every case goes to human approval. Change no code or recorded result.
+
+**Consequences:** A decision in the queue is a review record. It cannot stop or undo a write that already ran, and the approver may choose a different action from that write. All writes are to a mock system. Holding every write for a person would be a later change to the tool layer, with its own tests and re-measured write metrics.
+
+**Also seen:** a rejection records the action selected in the dropdown; 40 of the 205 decisions have an empty rationale, so those cards show none.

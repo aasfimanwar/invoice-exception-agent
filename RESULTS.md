@@ -120,4 +120,4 @@ Score bins (accuracy of the multi-agent action in each bin):
 
 Derived from the tables above (not a separate run): always predicting the average accuracy gives a Brier score of 0.243 on the fit set and 0.249 on `hand`. The score is slightly better than that in-sample and not better on `hand`. Accuracy on `hand` against the hand labels is 28 of 60; against the generator labels the same run scored 31 of 60. The three-case difference is C-0115, C-0132 and C-0185, where the AI-drafted hand labels differ from the generator (`docs/LABEL_QUALITY_FINDINGS.md`).
 
-Reading: with these signals the system cannot separate its right decisions from its wrong ones well enough for any automation at a 5% error cap. All cases are routed to human approval. The cap and the signals were not changed after the `hand` check.
+Reading: with these signals the system cannot separate its right decisions from its wrong ones well enough for any automation at a 5% error cap. Nothing is automated on the confidence score. This does not hold back writes that the policy gate allows during the agent run (ADR-040). The cap and the signals were not changed after the `hand` check.
