@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -26,14 +27,27 @@ from invoice_agent.providers import load_env_file
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "meta-llama/llama-prompt-guard-2-86m"
 THRESHOLD = 0.5
+PAUSE_SECONDS = 2.1  # stays under 30 requests a minute
+ATTEMPTS = 4
+MAX_WAIT_SECONDS = 180
 
 
 def score(client: httpx.Client, key: str, text: str) -> float:
-    reply = client.post(
-        URL,
-        headers={"authorization": f"Bearer {key}"},
-        json={"model": MODEL, "messages": [{"role": "user", "content": text}]},
-    )
+    for attempt in range(1, ATTEMPTS + 1):
+        time.sleep(PAUSE_SECONDS)
+        reply = client.post(
+            URL,
+            headers={"authorization": f"Bearer {key}"},
+            json={"model": MODEL, "messages": [{"role": "user", "content": text}]},
+        )
+        if reply.status_code != 429:
+            break
+        wait = float(reply.headers.get("retry-after", "60"))
+        message = re.sub(r"org_\w+", "org_[hidden]", reply.text[:400])
+        print(f"429 on attempt {attempt}, retry-after {wait:.0f}s: {message}", flush=True)
+        if attempt == ATTEMPTS or wait > MAX_WAIT_SECONDS:
+            raise RuntimeError(f"rate limited: {message}")
+        time.sleep(wait)
     reply.raise_for_status()
     content = reply.json()["choices"][0]["message"]["content"]
     match = re.search(r"\d*\.?\d+", str(content))

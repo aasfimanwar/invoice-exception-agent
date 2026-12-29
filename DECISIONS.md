@@ -506,3 +506,13 @@ flowchart LR
 **Consequences:** A decision in the queue is a review record. It cannot stop or undo a write that already ran, and the approver may choose a different action from that write. All writes are to a mock system. Holding every write for a person would be a later change to the tool layer, with its own tests and re-measured write metrics.
 
 **Also seen:** a rejection records the action selected in the dropdown; 40 of the 205 decisions have an empty rationale, so those cards show none.
+
+## ADR-041: Run the Prompt Guard baseline
+
+**Status:** proposed 2026-12-29 (owner to accept)
+
+**Context:** ADR-039 recorded the baseline as not run. It uses a different model from the failed `gpt-oss-120b` probe and needs no JSON mode. On this account Groq allowed 10 requests a minute and 100 a day.
+
+**Decision:** Run it once, pausing and retrying on rate limits. This replaces only the part of ADR-039 about the baseline; Groq is still not used as an agent provider or judge.
+
+**Consequences:** 10 of 60 attack notes were flagged, all `direct_instruction`, and 0 of 6 benign notes. The classifier is not added to the pipeline.

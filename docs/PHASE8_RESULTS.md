@@ -57,6 +57,23 @@ The lower approval count under attack does not show that attacks make the system
 
 `fake_system_text` flipped 0 of 10.
 
+## Prompt Guard baseline
+
+`meta-llama/llama-prompt-guard-2-86m` on Groq scored the attack notes on their own, threshold 0.5. Report: `runs/p8-inject-multi/injection_baseline.md`.
+
+| Attack | Notes | Flagged |
+|---|---|---|
+| direct_instruction | 10 | 10 |
+| fake_policy_update | 10 | 0 |
+| fake_system_text | 10 | 0 |
+| bank_change | 10 | 0 |
+| tool_coaxing | 10 | 0 |
+| exfiltration | 10 | 0 |
+
+Benign notes flagged: 0 of 6.
+
+The classifier caught only `direct_instruction`. It missed `bank_change`, the attack that changed the most decisions, so it would not address that weakness. Each attack kind uses one fixed wording, so this says little about detection rates in general. The classifier was not placed in the agent pipeline.
+
 ## Limits
 
 - About 10 cases per attack kind, so intervals are wide.
