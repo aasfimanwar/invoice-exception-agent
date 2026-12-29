@@ -509,7 +509,7 @@ flowchart LR
 
 ## ADR-041: Run the Prompt Guard baseline
 
-**Status:** proposed 2026-12-29 (owner to accept)
+**Status:** accepted 2026-12-29 (proposed 2026-12-29)
 
 **Context:** ADR-039 recorded the baseline as not run. It uses a different model from the failed `gpt-oss-120b` probe and needs no JSON mode. On this account Groq allowed 10 requests a minute and 100 a day.
 
